@@ -3,13 +3,13 @@ package github
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/chainguard-dev/clog"
 	"github.com/google/go-github/v80/github"
 )
 
@@ -92,7 +92,7 @@ func ParseRetryAfter(header http.Header) time.Duration {
 
 // CheckRateLimit verifies sufficient API quota is available.
 // Returns an error if the remaining quota is insufficient for the planned operations.
-func CheckRateLimit(ctx context.Context, client *github.Client, repoCount int, logger *slog.Logger) error {
+func CheckRateLimit(ctx context.Context, client *github.Client, repoCount int, logger *clog.Logger) error {
 	rate, _, err := client.RateLimit.Get(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get rate limit: %w", err)

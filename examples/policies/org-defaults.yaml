@@ -31,7 +31,7 @@ spec:
 
     secret_scanning_push_protection_enabled_for_new_repos:
       required: true
-      severity: high
+      severity: critical
 
     dependabot_alerts_enabled_for_new_repos:
       required: true
@@ -42,13 +42,10 @@ spec:
     secret_scanning:
       required: true
       severity: critical
-      exceptions:
-        - pattern: "^sandbox-.*"
-          reason: "Sandbox repos excluded"
 
     push_protection:
       required: true
-      severity: high
+      severity: critical
 
     dependabot_alerts:
       required: true
@@ -57,9 +54,6 @@ spec:
     has_codeowners:
       required: true
       severity: low
-      exceptions:
-        - pattern: "^archive-.*"
-          reason: "Archived repos excluded"
 
     default_workflow_permissions:
       allowed_values: ["read"]

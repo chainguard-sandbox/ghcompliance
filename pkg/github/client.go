@@ -3,17 +3,17 @@ package github
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/chainguard-dev/clog"
 	"github.com/google/go-github/v80/github"
 )
 
 // NewClient creates a new GitHub client with retry capabilities.
-func NewClient(token string, logger *slog.Logger) *Client {
+func NewClient(token string, logger *clog.Logger) *Client {
 	if logger == nil {
-		logger = slog.Default()
+		logger = clog.DefaultLogger()
 	}
 
 	httpClient := &http.Client{
@@ -30,7 +30,7 @@ func NewClient(token string, logger *slog.Logger) *Client {
 }
 
 // NewClientWithRetryConfig creates a new GitHub client with custom retry configuration.
-func NewClientWithRetryConfig(token string, config RetryConfig, logger *slog.Logger) *Client {
+func NewClientWithRetryConfig(token string, config RetryConfig, logger *clog.Logger) *Client {
 	client := NewClient(token, logger)
 	client.retryConfig = config
 	return client

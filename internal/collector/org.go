@@ -3,10 +3,12 @@ package collector
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
+	"github.com/chainguard-dev/clog"
 	"github.com/google/go-github/v80/github"
+
+	"github.com/chainguard-sandbox/ghcompliance/internal/version"
 )
 
 // addWarning adds a warning to collection metadata.
@@ -40,11 +42,14 @@ func handleAPIError(resp *github.Response, err error, field string, meta *Collec
 // CollectOrg collects organization-level controls.
 // Uses try-pattern: gracefully handles permission denied (403/404).
 // Missing permissions result in omitted fields (not errors).
-func CollectOrg(ctx context.Context, client *github.Client, org string, logger *slog.Logger) (*OrgControls, error) {
+func CollectOrg(ctx context.Context, client *github.Client, org string, logger *clog.Logger) (*OrgControls, error) {
 	startTime := time.Now()
 
 	controls := &OrgControls{
-		Name: org,
+		CollectedAt:  time.Now().UTC().Truncate(time.Second),
+		Version:      version.Version,
+		GitCommit:    version.GitCommit,
+		Organization: org,
 		CollectionMeta: &CollectionMetadata{
 			ScanStatus: "complete",
 			Warnings:   []CollectionWarning{},
@@ -113,6 +118,7 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
+	// TODO: Track fields_collected, fields_attempted, api_calls_made
 
 	return controls, nil
 }

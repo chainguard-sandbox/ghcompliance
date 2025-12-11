@@ -388,3 +388,55 @@ func MatchesException(repoName string, exceptions []Exception) bool {
 	}
 	return false
 }
+
+// DefaultPolicy returns a sensible default compliance policy.
+// This is used when no policy file is provided to the scan command.
+func DefaultPolicy() *CompliancePolicy {
+	return &CompliancePolicy{
+		APIVersion: PolicyAPIVersion,
+		Kind:       KindCompliancePolicy,
+		Metadata: PolicyMetadata{
+			Name: "default",
+		},
+		Spec: PolicySpec{
+			Organization: &OrgPolicy{
+				TwoFactorRequired: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityCritical,
+				},
+				DefaultMemberPermission: &StringRule{
+					AllowedValues: []string{"read", "none"},
+					Severity:      compliance.SeverityHigh,
+				},
+			},
+			Repository: &RepoPolicy{
+				SecretScanning: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityCritical,
+				},
+				PushProtection: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityHigh,
+				},
+				DefaultWorkflowPermissions: &StringRule{
+					AllowedValues: []string{"read"},
+					Severity:      compliance.SeverityHigh,
+				},
+				ForkPRWorkflowPermissions: &ForkPRWorkflowRule{
+					RequireApprovalForForkPRWorkflows: &BoolRule{
+						Required: true,
+						Severity: compliance.SeverityHigh,
+					},
+					SendWriteTokensToWorkflows: &BoolRule{
+						Required: false,
+						Severity: compliance.SeverityHigh,
+					},
+					SendSecretsAndVariables: &BoolRule{
+						Required: false,
+						Severity: compliance.SeverityCritical,
+					},
+				},
+			},
+		},
+	}
+}

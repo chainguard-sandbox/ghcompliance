@@ -1,9 +1,9 @@
 package github
 
 import (
-	"log/slog"
 	"time"
 
+	"github.com/chainguard-dev/clog"
 	"github.com/google/go-github/v80/github"
 )
 
@@ -11,7 +11,7 @@ import (
 type Client struct {
 	*github.Client
 	retryConfig RetryConfig
-	logger      *slog.Logger
+	logger      *clog.Logger
 }
 
 // RetryConfig controls retry behavior.

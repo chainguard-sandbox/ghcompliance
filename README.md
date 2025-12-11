@@ -1,44 +1,44 @@
 # ghcompliance
 
-GitHub App for auditing and validating GitHub org/repo controls against policies.
+GitHub compliance scanning tool for auditing org/repo security settings against policies.
 
 ## Features
 
-- **Control Collection** - Collect org and repo security settings via GitHub API
-- **Policy Evaluation** - Validate controls against YAML policy definitions
-- **SARIF Output** - Generate SARIF v2.1.0 reports for GitHub Code Scanning
+- **Inventory Snapshots** - Capture point-in-time snapshots of GitHub settings for audit evidence
+- **Policy Evaluation** - Validate settings against YAML policy definitions
+- **SARIF Output** - Generate SARIF v2.1.0 reports for GitHub Code Scanning integration
 - **Warnings Metadata** - Track permission issues and API errors in JSON output
 - **Compliance Frameworks** - Map policies to NIST-800-171, SOC2, ISO-27001, etc.
 
 ## Usage
 
-### Scan entire organization (org + all repos)
+### Scan against policy (SARIF output)
 ```bash
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance scan-org ORGNAME > scan.json
+# Scan entire org with sensible defaults
+GH_TOKEN=$(gh auth token) ./bin/ghcompliance scan ORGNAME > report.sarif
+
+# Scan with custom policy
+GH_TOKEN=$(gh auth token) ./bin/ghcompliance scan ORGNAME policy.yaml > report.sarif
+
+# Scan specific repositories
+GH_TOKEN=$(gh auth token) ./bin/ghcompliance scan ORG/REPO1 ORG/REPO2 policy.yaml > report.sarif
+
+# Scan from previously captured inventory file
+./bin/ghcompliance scan inventory.json policy.yaml > report.sarif
 ```
 
-### Test control collection
-```bash
-# Org-level controls
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance test-org ORGNAME
+If no policy file is provided, sensible security defaults are used (secret scanning, push protection, workflow permissions, etc.).
 
-# Repo-level controls
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance test-repo ORG/REPO
+### Inventory snapshot (JSON output)
+```bash
+# Capture entire org inventory (org settings + all repos)
+GH_TOKEN=$(gh auth token) ./bin/ghcompliance inventory ORGNAME > inventory.json
+
+# Capture org settings + specific repos
+GH_TOKEN=$(gh auth token) ./bin/ghcompliance inventory ORG/REPO1 ORG/REPO2 > inventory.json
 ```
 
-### Evaluate against policy
-```bash
-# Evaluate org
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance test-evaluate-org ORGNAME examples/policies/org-defaults.yaml
-
-# Evaluate repo
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance test-evaluate-repo ORG/REPO examples/policies/org-defaults.yaml
-```
-
-### Generate SARIF report
-```bash
-GH_TOKEN=$(gh auth token) ./bin/ghcompliance test-sarif ORG/REPO examples/policies/org-defaults.yaml > report.sarif
-```
+The inventory command captures point-in-time snapshots of GitHub settings for audit purposes, independent of any policy interpretation. Org settings are always collected (repos can inherit org policies). Inventory files can be evaluated later with `scan`.
 
 ## Policy Example
 

@@ -1,6 +1,8 @@
 // Package collector provides functions for collecting GitHub organization and repository controls.
 package collector
 
+import "time"
+
 // CollectionMetadata contains information about the collection process.
 type CollectionMetadata struct {
 	ScanStatus        string              `json:"scan_status"` // "complete", "partial", "failed"
@@ -23,7 +25,11 @@ type CollectionWarning struct {
 // Uses pointer fields with omitempty tags to distinguish between "explicitly false"
 // and "no permission to view".
 type OrgControls struct {
-	Name           string              `json:"organization"`
+	// Metadata (sorted first in JSON)
+	CollectedAt    time.Time           `json:"collected_at"`
+	Version        string              `json:"version"`
+	GitCommit      string              `json:"git_commit"`
+	Organization   string              `json:"organization"`
 	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
 
 	// Member permissions
@@ -64,8 +70,13 @@ type OrgActionsPermissions struct {
 
 // RepoControls represents repository-level security and configuration settings.
 type RepoControls struct {
-	Name string `json:"name"`
-	Org  string `json:"organization"`
+	// Metadata (sorted first in JSON)
+	CollectedAt    time.Time           `json:"collected_at"`
+	Version        string              `json:"version"`
+	GitCommit      string              `json:"git_commit"`
+	Repository     string              `json:"repository"`
+	Organization   string              `json:"organization"`
+	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
 
 	// Security features
 	SecretScanning                *bool `json:"secret_scanning,omitempty"`
