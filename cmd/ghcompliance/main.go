@@ -1,0 +1,350 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/chainguard-dev/clog"
+	"github.com/google/go-github/v80/github"
+	"github.com/spf13/cobra"
+
+	"github.com/chainguard-sandbox/ghcompliance/internal/collector"
+	"github.com/chainguard-sandbox/ghcompliance/internal/policy"
+	"github.com/chainguard-sandbox/ghcompliance/internal/report"
+	"github.com/chainguard-sandbox/ghcompliance/internal/version"
+	ghclient "github.com/chainguard-sandbox/ghcompliance/pkg/github"
+)
+
+var rootCmd = &cobra.Command{
+	Use:   "ghcompliance",
+	Short: "GitHub compliance scanning and validation tool",
+}
+
+func main() {
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+
+func init() {
+	rootCmd.AddCommand(scanCmd)
+	rootCmd.AddCommand(inventoryCmd)
+}
+
+// Helper functions
+
+func getToken() string {
+	token := cmp.Or(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN"))
+	if token == "" {
+		fmt.Fprintln(os.Stderr, "Error: GH_TOKEN or GITHUB_TOKEN environment variable not set")
+		os.Exit(1)
+	}
+	return token
+}
+
+func getLogger() *clog.Logger {
+	return clog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+}
+
+func getClient(token string, logger *clog.Logger) *ghclient.Client {
+	httpClient := &github.Client{}
+	ghClient := ghclient.NewClient(token, logger)
+	ghClient.Client = httpClient.WithAuthToken(token)
+	return ghClient
+}
+
+func parseOrgRepo(target string) (string, string, error) {
+	parts := strings.SplitN(target, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", fmt.Errorf("target must be in format ORG/REPO")
+	}
+	return parts[0], parts[1], nil
+}
+
+func isRepoTarget(target string) bool {
+	return strings.Contains(target, "/")
+}
+
+func outputJSON(data any) error {
+	bytes, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, _ = os.Stdout.Write(bytes)      // Ignore stdout write errors in CLI
+	_, _ = os.Stdout.WriteString("\n") // Ignore stdout write errors in CLI
+	return nil
+}
+
+func loadInventory(path string) (*collector.OrgScan, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // User-provided path is intentional for CLI
+	if err != nil {
+		return nil, fmt.Errorf("reading inventory file: %w", err)
+	}
+
+	var scan collector.OrgScan
+	if err := json.Unmarshal(data, &scan); err != nil {
+		return nil, fmt.Errorf("parsing inventory JSON: %w", err)
+	}
+
+	return &scan, nil
+}
+
+// Commands
+
+var scanCmd = &cobra.Command{
+	Use:   "scan [inventory.json | ORG | ORG/REPO...] [policy-file]",
+	Short: "Scan targets against policy (SARIF output)",
+	Long: `Scan organization or repositories against a compliance policy.
+
+If no policy file is provided, sensible security defaults are used.
+Can scan from a previously generated inventory file (JSON) or live from GitHub.
+
+Examples:
+  # Scan entire organization with defaults
+  ghcompliance scan myorg
+
+  # Scan with custom policy
+  ghcompliance scan myorg policy.yaml
+
+  # Scan specific repositories
+  ghcompliance scan myorg/repo1 myorg/repo2 policy.yaml
+
+  # Scan from inventory file
+  ghcompliance scan inventory.json policy.yaml`,
+	Args: cobra.MinimumNArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		ctx := context.Background()
+		logger := getLogger()
+
+		// Parse arguments: detect inventory file, policy file, and targets
+		var inventoryFile string
+		var policyFile string
+		var targets []string
+
+		for _, arg := range args {
+			switch {
+			case strings.HasSuffix(arg, ".json"):
+				inventoryFile = arg
+			case strings.HasSuffix(arg, ".yaml") || strings.HasSuffix(arg, ".yml"):
+				policyFile = arg
+			default:
+				targets = append(targets, arg)
+			}
+		}
+
+		// Load policy
+		var pol *policy.CompliancePolicy
+		var err error
+		if policyFile != "" {
+			pol, err = policy.LoadPolicy(policyFile)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error loading policy: %v\n", err)
+				os.Exit(1)
+			}
+		} else {
+			pol = policy.DefaultPolicy()
+			logger.InfoContext(ctx, "using default policy")
+		}
+
+		var allResults []policy.EvaluationResult
+		evaluator := policy.NewEvaluator(pol)
+
+		if inventoryFile != "" {
+			// Scan from inventory file
+			logger.InfoContext(ctx, "scanning from inventory file", "file", inventoryFile)
+
+			scan, err := loadInventory(inventoryFile)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error loading inventory: %v\n", err)
+				os.Exit(1)
+			}
+
+			// Evaluate org controls
+			if scan.OrgSettings != nil {
+				orgResults := evaluator.EvaluateOrg(scan.OrgSettings)
+				allResults = append(allResults, orgResults...)
+			}
+
+			// Evaluate each repo
+			for _, repoControls := range scan.Repositories {
+				repoResults := evaluator.EvaluateRepo(repoControls, pol.Spec.Repository)
+				allResults = append(allResults, repoResults...)
+			}
+		} else if len(targets) == 0 {
+			fmt.Fprintln(os.Stderr, "Error: at least one target (ORG, ORG/REPO, or inventory.json) is required")
+			os.Exit(1)
+		} else if len(targets) == 1 && !isRepoTarget(targets[0]) {
+			// Org mode: scan entire organization live
+			ghClient := getClient(getToken(), logger)
+			org := targets[0]
+			logger.InfoContext(ctx, "scanning organization", "org", org)
+
+			scan, err := collector.ScanOrg(ctx, ghClient, org, logger)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error scanning org: %v\n", err)
+				os.Exit(1)
+			}
+
+			// Evaluate org controls
+			if scan.OrgSettings != nil {
+				orgResults := evaluator.EvaluateOrg(scan.OrgSettings)
+				allResults = append(allResults, orgResults...)
+			}
+
+			// Evaluate each repo
+			for _, repoControls := range scan.Repositories {
+				repoResults := evaluator.EvaluateRepo(repoControls, pol.Spec.Repository)
+				allResults = append(allResults, repoResults...)
+			}
+		} else {
+			// Repo mode: scan specific repositories live
+			ghClient := getClient(getToken(), logger)
+
+			// Get org from first target and collect org settings once
+			firstOrg, _, err := parseOrgRepo(targets[0])
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+
+			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
+			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
+				os.Exit(1)
+			}
+
+			// Evaluate org controls
+			orgResults := evaluator.EvaluateOrg(orgControls)
+			allResults = append(allResults, orgResults...)
+
+			// Collect and evaluate each repo
+			for _, target := range targets {
+				org, repo, err := parseOrgRepo(target)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+
+				logger.InfoContext(ctx, "scanning repository", "org", org, "repo", repo)
+
+				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
+					os.Exit(1)
+				}
+
+				results := evaluator.EvaluateRepo(controls, pol.Spec.Repository)
+				allResults = append(allResults, results...)
+			}
+		}
+
+		sarifReport, err := report.GenerateSARIF(allResults, pol)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error generating SARIF: %v\n", err)
+			os.Exit(1)
+		}
+
+		if err := outputJSON(sarifReport); err != nil {
+			fmt.Fprintf(os.Stderr, "Error marshaling SARIF: %v\n", err)
+			os.Exit(1)
+		}
+	},
+}
+
+var inventoryCmd = &cobra.Command{
+	Use:   "inventory [ORG | ORG/REPO...]",
+	Short: "Capture point-in-time snapshot of settings (JSON output)",
+	Long: `Capture an inventory snapshot of security settings for audit purposes.
+
+The inventory records the actual state of GitHub settings at a specific
+point in time, independent of any policy interpretation. Org settings are
+always collected since repos can inherit org-level policies.
+
+Examples:
+  # Inventory entire org (org settings + all repos)
+  ghcompliance inventory myorg
+
+  # Inventory org settings + specific repos
+  ghcompliance inventory myorg/repo1 myorg/repo2`,
+	Args: cobra.MinimumNArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		ctx := context.Background()
+		logger := getLogger()
+		ghClient := getClient(getToken(), logger)
+
+		if len(args) == 1 && !isRepoTarget(args[0]) {
+			// Org mode: inventory entire organization (org + all repos)
+			org := args[0]
+			logger.InfoContext(ctx, "inventorying organization", "org", org)
+
+			scan, err := collector.ScanOrg(ctx, ghClient, org, logger)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error inventorying org: %v\n", err)
+				os.Exit(1)
+			}
+
+			if err := outputJSON(scan); err != nil {
+				fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
+				os.Exit(1)
+			}
+		} else {
+			// Repo mode - collect org settings once + specified repos
+			firstOrg, _, err := parseOrgRepo(args[0])
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+
+			// Build OrgScan structure for consistent output format
+			scan := &collector.OrgScan{
+				CollectedAt:  time.Now().UTC().Truncate(time.Second),
+				Version:      version.Version,
+				GitCommit:    version.GitCommit,
+				Organization: firstOrg,
+				Repositories: make(map[string]*collector.RepoControls),
+			}
+
+			// Collect org settings once
+			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
+			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
+				os.Exit(1)
+			}
+			scan.OrgSettings = orgControls
+
+			// Collect specified repos
+			for _, target := range args {
+				org, repo, err := parseOrgRepo(target)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+
+				logger.InfoContext(ctx, "collecting repo controls", "org", org, "repo", repo)
+
+				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
+					os.Exit(1)
+				}
+
+				scan.Repositories[repo] = controls
+			}
+
+			if err := outputJSON(scan); err != nil {
+				fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
+				os.Exit(1)
+			}
+		}
+	},
+}

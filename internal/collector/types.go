@@ -1,0 +1,188 @@
+// Package collector provides functions for collecting GitHub organization and repository controls.
+package collector
+
+import "time"
+
+// CollectionMetadata contains information about the collection process.
+type CollectionMetadata struct {
+	ScanStatus        string              `json:"scan_status"` // "complete", "partial", "failed"
+	DurationMS        int64               `json:"duration_ms"`
+	APICallsMade      int                 `json:"api_calls_made,omitempty"`
+	FieldsCollected   int                 `json:"fields_collected"`
+	FieldsAttempted   int                 `json:"fields_attempted"`
+	CompletenessRatio float64             `json:"completeness_ratio"`
+	Warnings          []CollectionWarning `json:"warnings,omitempty"`
+}
+
+// CollectionWarning represents a non-fatal issue during collection.
+type CollectionWarning struct {
+	Code    string `json:"code"` // PERMISSION_DENIED, FEATURE_UNAVAILABLE, API_ERROR
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// OrgControls represents organization-level security and configuration settings.
+// Uses pointer fields with omitempty tags to distinguish between "explicitly false"
+// and "no permission to view".
+type OrgControls struct {
+	// Metadata (sorted first in JSON)
+	CollectedAt    time.Time           `json:"collected_at"`
+	Version        string              `json:"version"`
+	GitCommit      string              `json:"git_commit"`
+	Organization   string              `json:"organization"`
+	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
+
+	// Member permissions
+	DefaultMemberPermission      string `json:"default_member_permission"`
+	MemberCanCreateRepos         bool   `json:"member_can_create_repos"`
+	MemberCanCreatePublicRepos   *bool  `json:"member_can_create_public_repos,omitempty"`
+	MemberCanCreatePrivateRepos  *bool  `json:"member_can_create_private_repos,omitempty"`
+	MemberCanCreateInternalRepos *bool  `json:"member_can_create_internal_repos,omitempty"`
+	MemberCanForkPrivateRepos    *bool  `json:"member_can_fork_private_repos,omitempty"`
+	MemberCanDeleteRepos         *bool  `json:"member_can_delete_repos,omitempty"`
+	MemberCanInviteCollaborators bool   `json:"member_can_invite_collaborators"`
+	MemberCanCreatePages         *bool  `json:"member_can_create_pages,omitempty"`
+
+	// Security defaults for new repos
+	TwoFactorRequired                              bool     `json:"two_factor_required"`
+	WebCommitSignoffRequired                       *bool    `json:"web_commit_signoff_required,omitempty"`
+	AdvancedSecurityEnabledForNewRepos             *bool    `json:"advanced_security_enabled_for_new_repos,omitempty"`
+	DependabotAlertsEnabledForNewRepos             bool     `json:"dependabot_alerts_enabled_for_new_repos,omitempty"`
+	DependabotSecurityUpdatesEnabledForNewRepos    bool     `json:"dependabot_security_updates_enabled_for_new_repos,omitempty"`
+	DependencyGraphEnabledForNewRepos              *bool    `json:"dependency_graph_enabled_for_new_repos,omitempty"`
+	SecretScanningEnabledForNewRepos               bool     `json:"secret_scanning_enabled_for_new_repos,omitempty"`
+	SecretScanningPushProtectionEnabledForNewRepos bool     `json:"secret_scanning_push_protection_enabled_for_new_repos,omitempty"`
+	SecretScanningValidityChecksEnabled            *bool    `json:"secret_scanning_validity_checks_enabled,omitempty"`
+	SecurityManagerTeams                           []string `json:"security_manager_teams,omitempty"`
+
+	// Org-level additional data (requires separate API calls)
+	ActionsPermissions        *OrgActionsPermissions `json:"actions_permissions,omitempty"`
+	WebhooksCount             *int                   `json:"webhooks_count,omitempty"`
+	OutsideCollaboratorsCount *int                   `json:"outside_collaborators_count,omitempty"`
+	GitHubApps                []string               `json:"github_apps,omitempty"`
+}
+
+// OrgActionsPermissions represents organization-wide GitHub Actions permissions.
+type OrgActionsPermissions struct {
+	EnabledRepositories *string `json:"enabled_repositories,omitempty"`
+	AllowedActions      *string `json:"allowed_actions,omitempty"`
+}
+
+// RepoControls represents repository-level security and configuration settings.
+type RepoControls struct {
+	// Metadata (sorted first in JSON)
+	CollectedAt    time.Time           `json:"collected_at"`
+	Version        string              `json:"version"`
+	GitCommit      string              `json:"git_commit"`
+	Repository     string              `json:"repository"`
+	Organization   string              `json:"organization"`
+	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
+
+	// Security features
+	SecretScanning                *bool `json:"secret_scanning,omitempty"`
+	PushProtection                *bool `json:"push_protection,omitempty"`
+	SecretScanningValidityChecks  *bool `json:"secret_scanning_validity_checks,omitempty"`
+	DependabotAlertsEnabled       *bool `json:"dependabot_alerts_enabled,omitempty"`
+	AdvancedSecurity              *bool `json:"advanced_security,omitempty"`
+	WebCommitSignoffRequired      *bool `json:"web_commit_signoff_required,omitempty"`
+	PrivateVulnerabilityReporting *bool `json:"private_vulnerability_reporting,omitempty"`
+
+	// Access control
+	DeployKeysCount           *int             `json:"deploy_keys_count,omitempty"`
+	OutsideCollaboratorsCount *int             `json:"outside_collaborators_count,omitempty"`
+	DirectCollaboratorsCount  *int             `json:"direct_collaborators_count,omitempty"`
+	TeamPermissions           []TeamPermission `json:"team_permissions,omitempty"`
+	HasCodeowners             *bool            `json:"has_codeowners,omitempty"`
+
+	// GitHub Actions security
+	DefaultWorkflowPermissions *WorkflowPermissions       `json:"default_workflow_permissions,omitempty"`
+	ActionsPermissions         *ActionsPermissions        `json:"actions_permissions,omitempty"`
+	ForkPRWorkflowPermissions  *ForkPRWorkflowPermissions `json:"fork_pr_workflow_permissions,omitempty"`
+	ArtifactRetention          *ArtifactRetention         `json:"artifact_retention,omitempty"`
+
+	// Branch protection
+	Rulesets         []Ruleset         `json:"rulesets,omitempty"`
+	BranchProtection *BranchProtection `json:"branch_protection,omitempty"`
+
+	// Repository configuration
+	Private       bool   `json:"private"`
+	Visibility    string `json:"visibility"`
+	Archived      bool   `json:"archived"`
+	Disabled      bool   `json:"disabled"`
+	Fork          bool   `json:"fork"`
+	Template      bool   `json:"template"`
+	DefaultBranch string `json:"default_branch"`
+
+	// Security alerts
+	SecretScanningAlerts *AlertCount           `json:"secret_scanning_alerts,omitempty"`
+	DependabotAlerts     *DependabotAlertCount `json:"dependabot_alerts,omitempty"`
+}
+
+// WorkflowPermissions represents default workflow permissions.
+type WorkflowPermissions struct {
+	Permissions                  string `json:"permissions"`
+	CanApprovePullRequestReviews bool   `json:"can_approve_pull_request_reviews"`
+}
+
+// ActionsPermissions represents which actions are allowed to run.
+type ActionsPermissions struct {
+	Enabled        *bool   `json:"enabled,omitempty"`
+	AllowedActions *string `json:"allowed_actions,omitempty"`
+}
+
+// ForkPRWorkflowPermissions represents fork PR workflow security settings.
+type ForkPRWorkflowPermissions struct {
+	RunWorkflowsFromForkPullRequests  *bool `json:"run_workflows_from_fork_pull_requests,omitempty"`
+	SendWriteTokensToWorkflows        *bool `json:"send_write_tokens_to_workflows,omitempty"`
+	SendSecretsAndVariables           *bool `json:"send_secrets_and_variables,omitempty"`
+	RequireApprovalForForkPRWorkflows *bool `json:"require_approval_for_fork_pr_workflows,omitempty"`
+}
+
+// ArtifactRetention represents artifact retention settings.
+type ArtifactRetention struct {
+	RetentionDays *int `json:"retention_days,omitempty"`
+}
+
+// TeamPermission represents a team's permission level on a repository.
+type TeamPermission struct {
+	Name       string `json:"name"`
+	Permission string `json:"permission"`
+}
+
+// Ruleset represents a repository or organization ruleset.
+type Ruleset struct {
+	Name        string `json:"name"`
+	Enforcement string `json:"enforcement"`
+	Source      string `json:"source"` // "Organization" or "Repository"
+}
+
+// BranchProtection represents legacy branch protection rules.
+type BranchProtection struct {
+	RequiredApprovingReviewCount *int  `json:"required_approving_review_count,omitempty"`
+	DismissStaleReviews          *bool `json:"dismiss_stale_reviews,omitempty"`
+	RequireCodeOwnerReviews      *bool `json:"require_code_owner_reviews,omitempty"`
+	EnforceAdmins                *bool `json:"enforce_admins,omitempty"`
+	RequireLinearHistory         *bool `json:"require_linear_history,omitempty"`
+	AllowForcePushes             *bool `json:"allow_force_pushes,omitempty"`
+	AllowDeletions               *bool `json:"allow_deletions,omitempty"`
+	RequiredStatusChecksCount    *int  `json:"required_status_checks_count,omitempty"`
+}
+
+// AlertCount represents alert counts.
+type AlertCount struct {
+	Open int `json:"open"`
+}
+
+// DependabotAlertCount represents Dependabot alert counts by severity.
+type DependabotAlertCount struct {
+	Open     int                      `json:"open"`
+	Severity *DependabotAlertSeverity `json:"severity,omitempty"`
+}
+
+// DependabotAlertSeverity represents counts by severity level.
+type DependabotAlertSeverity struct {
+	Critical *int `json:"critical,omitempty"`
+	High     *int `json:"high,omitempty"`
+	Medium   *int `json:"medium,omitempty"`
+	Low      *int `json:"low,omitempty"`
+}

@@ -1,0 +1,105 @@
+---
+# Organization-level default policy
+# Applies to all repos unless overridden
+apiVersion: github.com/chainguard-sandbox/ghcompliance/v1alpha1
+kind: CompliancePolicy
+metadata:
+  name: chainguard-dev-defaults
+  organization: chainguard-dev
+
+spec:
+  # Organization-level requirements
+  organization:
+    two_factor_required:
+      required: true
+      severity: critical
+      message: "2FA must be enforced org-wide"
+
+    default_member_permission:
+      allowed_values: ["read", "none"]
+      severity: high
+      message: "Default permission should be restrictive"
+
+    security_manager_teams:
+      min_count: 1
+      severity: high
+      message: "At least one security manager team required"
+
+    secret_scanning_enabled_for_new_repos:
+      required: true
+      severity: critical
+
+    secret_scanning_push_protection_enabled_for_new_repos:
+      required: true
+      severity: critical
+
+    dependabot_alerts_enabled_for_new_repos:
+      required: true
+      severity: high
+
+  # Repository-level defaults (inheritance)
+  repository:
+    secret_scanning:
+      required: true
+      severity: critical
+
+    push_protection:
+      required: true
+      severity: critical
+
+    dependabot_alerts:
+      required: true
+      severity: high
+
+    has_codeowners:
+      required: true
+      severity: low
+
+    default_workflow_permissions:
+      allowed_values: ["read"]
+      severity: high
+      message: "Workflow permissions should be read-only"
+
+    fork_pr_workflow_permissions:
+      require_approval_for_fork_pr_workflows:
+        required: true
+        severity: critical
+        message: "Fork PR workflows must require approval"
+      send_write_tokens_to_workflows:
+        required: false
+        severity: critical
+      send_secrets_and_variables:
+        required: false
+        severity: critical
+
+    branch_protection:
+      required_approving_review_count:
+        min_count: 1
+        severity: medium
+      require_code_owner_reviews:
+        required: true
+        severity: medium
+      enforce_admins:
+        required: true
+        severity: low
+
+    rulesets:
+      min_count: 1
+      severity: medium
+      message: "Use modern rulesets instead of legacy branch protection"
+
+    # Alert thresholds
+    alerts:
+      secret_scanning:
+        max_open: 0
+        severity: critical
+      dependabot:
+        max_open_critical: 0
+        max_open_high: 5
+        severity: high
+
+  # Policy metadata
+  metadata:
+    version: "2025.1"
+    updated: "2025-01-10"
+    owner: "prodsec@chainguard.dev"

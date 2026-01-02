@@ -1,0 +1,27 @@
+---
+# Repository-specific policy override
+# Placed in repo: .github/compliance.yaml
+apiVersion: github.com/chainguard-sandbox/ghcompliance/v1alpha1
+kind: CompliancePolicyOverride
+metadata:
+  name: special-repo-overrides
+  repository: chainguard-dev/demo-public-repo
+
+spec:
+  # Only include fields to override
+  repository:
+    branch_protection:
+      required_approving_review_count:
+        min_count: 2
+        severity: high
+        message: "Public repo requires stricter review"
+
+    has_codeowners:
+      required: true
+      severity: medium
+
+    alerts:
+      secret_scanning:
+        max_open: 0
+        severity: critical
+        message: "Zero tolerance for public repos"
