@@ -115,23 +115,23 @@ func extractRepoConfig(controls *RepoControls, repoData *github.Repository) {
 func collectSecurityFeatures(ctx context.Context, client *github.Client, org, repo string, repoData *github.Repository, controls *RepoControls) {
 	// Private vulnerability reporting (public repos only)
 	if !repoData.GetPrivate() {
-		if pvr, ok := tryCheckPrivateVulnerabilityReporting(ctx, client, org, repo, controls.CollectionMeta); ok {
+		if pvr, ok := tryCheckRepoPrivateVulnerabilityReporting(ctx, client, org, repo, controls.CollectionMeta); ok {
 			controls.PrivateVulnerabilityReporting = &pvr
 		}
 	}
 
 	// Repository rulesets
-	if rulesets, ok := tryCheckRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if rulesets, ok := tryCheckRepoRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.Rulesets = rulesets
 	}
 
 	// Legacy branch protection (default branch only)
-	if bp, ok := tryCheckBranchProtection(ctx, client, org, repo, repoData.GetDefaultBranch(), controls.CollectionMeta); ok {
+	if bp, ok := tryCheckRepoBranchProtection(ctx, client, org, repo, repoData.GetDefaultBranch(), controls.CollectionMeta); ok {
 		controls.BranchProtection = bp
 	}
 
 	// CODEOWNERS file
-	if hasCodeowners, ok := tryCheckCodeowners(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if hasCodeowners, ok := tryCheckRepoCodeowners(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.HasCodeowners = &hasCodeowners
 	}
 }
@@ -139,17 +139,17 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 // collectActionsSettings collects GitHub Actions security settings.
 func collectActionsSettings(ctx context.Context, client *github.Client, org, repo string, controls *RepoControls) {
 	// Default workflow permissions
-	if perms, ok := tryGetWorkflowPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if perms, ok := tryGetRepoWorkflowPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DefaultWorkflowPermissions = perms
 	}
 
 	// Actions permissions (which actions allowed)
-	if actionsPerms, ok := tryGetActionsPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if actionsPerms, ok := tryGetRepoActionsPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.ActionsPermissions = actionsPerms
 	}
 
 	// Fork PR workflow permissions
-	if forkPerms, ok := tryGetForkPRWorkflowPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if forkPerms, ok := tryGetRepoForkPRWorkflowPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.ForkPRWorkflowPermissions = forkPerms
 	}
 }
@@ -162,22 +162,33 @@ func collectAccessControls(ctx context.Context, client *github.Client, org, repo
 	}
 
 	// Deploy keys
-	if count, ok := tryCountDeployKeys(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if count, ok := tryCountRepoDeployKeys(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DeployKeysCount = &count
 	}
 
-	// Outside collaborators
-	if count, ok := tryCountOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
+	// Outside collaborators count - explicit API call ensures count accuracy even if
+	// list collection fails or is truncated due to permissions or rate limiting
+	if count, ok := tryCountRepoOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.OutsideCollaboratorsCount = &count
 	}
 
+	// Outside collaborators (list with details)
+	if collaborators, ok := tryListRepoOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.OutsideCollaborators = collaborators
+	}
+
+	// Pending invitations
+	if invitations, ok := tryListRepoPendingInvitations(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.PendingInvitations = invitations
+	}
+
 	// Direct collaborators
-	if count, ok := tryCountDirectCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if count, ok := tryCountRepoDirectCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DirectCollaboratorsCount = &count
 	}
 
 	// Team permissions
-	if teams, ok := tryListTeamPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if teams, ok := tryListRepoTeamPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.TeamPermissions = teams
 	}
 }
@@ -185,18 +196,18 @@ func collectAccessControls(ctx context.Context, client *github.Client, org, repo
 // collectAlerts collects security alert counts.
 func collectAlerts(ctx context.Context, client *github.Client, org, repo string, controls *RepoControls) {
 	// Secret scanning alerts
-	if alerts, ok := tryCountSecretScanningAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if alerts, ok := tryCountRepoSecretScanningAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.SecretScanningAlerts = alerts
 	}
 
 	// Dependabot alerts
-	if alerts, ok := tryCountDependabotAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if alerts, ok := tryCountRepoDependabotAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DependabotAlerts = alerts
 	}
 }
 
-// tryCheckPrivateVulnerabilityReporting checks if private vulnerability reporting is enabled.
-func tryCheckPrivateVulnerabilityReporting(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (bool, bool) {
+// tryCheckRepoPrivateVulnerabilityReporting checks if private vulnerability reporting is enabled.
+func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (bool, bool) {
 	// This endpoint is not in go-github yet, use raw request
 	url := fmt.Sprintf("repos/%s/%s/private-vulnerability-reporting", org, repo)
 	req, err := client.NewRequest("GET", url, nil)
@@ -216,8 +227,8 @@ func tryCheckPrivateVulnerabilityReporting(ctx context.Context, client *github.C
 	return result.Enabled, true
 }
 
-// tryCheckRulesets gets all rulesets that apply to the repository.
-func tryCheckRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
+// tryCheckRepoRulesets gets all rulesets that apply to the repository.
+func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
 	includesParents := false
 	rulesets, resp, err := client.Repositories.GetAllRulesets(ctx, org, repo, &github.RepositoryListRulesetsOptions{
 		IncludesParents: &includesParents,
@@ -238,8 +249,8 @@ func tryCheckRulesets(ctx context.Context, client *github.Client, org, repo stri
 	return result, true
 }
 
-// tryCheckBranchProtection checks legacy branch protection for the default branch.
-func tryCheckBranchProtection(ctx context.Context, client *github.Client, org, repo, branch string, meta *CollectionMetadata) (*BranchProtection, bool) {
+// tryCheckRepoBranchProtection checks legacy branch protection for the default branch.
+func tryCheckRepoBranchProtection(ctx context.Context, client *github.Client, org, repo, branch string, meta *CollectionMetadata) (*BranchProtection, bool) {
 	protection, resp, err := client.Repositories.GetBranchProtection(ctx, org, repo, branch)
 	if handleAPIError(resp, err, "branch_protection", meta) {
 		return nil, false
@@ -288,10 +299,10 @@ func tryCheckBranchProtection(ctx context.Context, client *github.Client, org, r
 	return bp, true
 }
 
-// tryCheckCodeowners checks if CODEOWNERS file exists.
+// tryCheckRepoCodeowners checks if CODEOWNERS file exists.
 //
 //nolint:unparam // Second return (found) is always true by design (try-pattern)
-func tryCheckCodeowners(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (bool, bool) {
+func tryCheckRepoCodeowners(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (bool, bool) {
 	// Try standard locations: .github/CODEOWNERS, docs/CODEOWNERS, CODEOWNERS
 	paths := []string{".github/CODEOWNERS", "docs/CODEOWNERS", "CODEOWNERS"}
 
@@ -311,8 +322,8 @@ func tryCheckCodeowners(ctx context.Context, client *github.Client, org, repo st
 	return false, true
 }
 
-// tryGetWorkflowPermissions gets default workflow permissions.
-func tryGetWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*WorkflowPermissions, bool) {
+// tryGetRepoWorkflowPermissions gets default workflow permissions.
+func tryGetRepoWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*WorkflowPermissions, bool) {
 	perms, resp, err := client.Repositories.GetDefaultWorkflowPermissions(ctx, org, repo)
 	if handleAPIError(resp, err, "default_workflow_permissions", meta) {
 		return nil, false
@@ -324,8 +335,8 @@ func tryGetWorkflowPermissions(ctx context.Context, client *github.Client, org, 
 	}, true
 }
 
-// tryGetActionsPermissions gets Actions permissions.
-func tryGetActionsPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ActionsPermissions, bool) {
+// tryGetRepoActionsPermissions gets Actions permissions.
+func tryGetRepoActionsPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ActionsPermissions, bool) {
 	perms, resp, err := client.Repositories.GetActionsPermissions(ctx, org, repo)
 	if handleAPIError(resp, err, "actions_permissions", meta) {
 		return nil, false
@@ -341,8 +352,8 @@ func tryGetActionsPermissions(ctx context.Context, client *github.Client, org, r
 	}, true
 }
 
-// tryGetForkPRWorkflowPermissions gets fork PR workflow permissions.
-func tryGetForkPRWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ForkPRWorkflowPermissions, bool) {
+// tryGetRepoForkPRWorkflowPermissions gets fork PR workflow permissions.
+func tryGetRepoForkPRWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ForkPRWorkflowPermissions, bool) {
 	perms, resp, err := client.Repositories.GetPrivateRepoForkPRWorkflowSettings(ctx, org, repo)
 	if handleAPIError(resp, err, "fork_pr_workflow_permissions", meta) {
 		return nil, false
@@ -360,101 +371,231 @@ func tryGetForkPRWorkflowPermissions(ctx context.Context, client *github.Client,
 	}, true
 }
 
-// tryCountDeployKeys counts deploy keys.
-func tryCountDeployKeys(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
-	keys, resp, err := client.Repositories.ListKeys(ctx, org, repo, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "deploy_keys_count", meta) {
-		return 0, false
+// tryCountRepoDeployKeys counts deploy keys.
+func tryCountRepoDeployKeys(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
+	var count int
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		keys, resp, err := client.Repositories.ListKeys(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "deploy_keys_count", meta) {
+			return 0, false
+		}
+		count += len(keys)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
-	return len(keys), true
+	return count, true
 }
 
-// tryCountOutsideCollaborators counts outside collaborators.
-func tryCountOutsideCollaborators(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
-	collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, &github.ListCollaboratorsOptions{
+// tryCountRepoOutsideCollaborators counts outside collaborators.
+func tryCountRepoOutsideCollaborators(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
+	var count int
+	opts := &github.ListCollaboratorsOptions{
 		Affiliation: "outside",
 		ListOptions: github.ListOptions{PerPage: 100},
-	})
-	if handleAPIError(resp, err, "outside_collaborators_count", meta) {
-		return 0, false
 	}
 
-	return len(collaborators), true
+	for {
+		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "outside_collaborators_count", meta) {
+			return 0, false
+		}
+		count += len(collaborators)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
+	}
+
+	return count, true
 }
 
-// tryCountDirectCollaborators counts direct collaborators (bypassing teams).
-func tryCountDirectCollaborators(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
-	collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, &github.ListCollaboratorsOptions{
-		Affiliation: "direct",
+// tryListRepoOutsideCollaborators lists outside collaborators with details.
+func tryListRepoOutsideCollaborators(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]ExternalCollaborator, bool) {
+	var result []ExternalCollaborator
+	opts := &github.ListCollaboratorsOptions{
+		Affiliation: "outside",
 		ListOptions: github.ListOptions{PerPage: 100},
-	})
-	if handleAPIError(resp, err, "direct_collaborators_count", meta) {
-		return 0, false
 	}
 
-	return len(collaborators), true
-}
+	for {
+		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "outside_collaborators", meta) {
+			return nil, false
+		}
 
-// tryListTeamPermissions lists team permissions.
-func tryListTeamPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]TeamPermission, bool) {
-	teams, resp, err := client.Repositories.ListTeams(ctx, org, repo, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "team_permissions", meta) {
-		return nil, false
-	}
+		for _, c := range collaborators {
+			ec := ExternalCollaborator{
+				Login:      c.GetLogin(),
+				Permission: c.GetRoleName(),
+			}
+			result = append(result, ec)
+		}
 
-	result := make([]TeamPermission, 0, len(teams))
-	for _, team := range teams {
-		result = append(result, TeamPermission{
-			Name:       team.GetName(),
-			Permission: team.GetPermission(),
-		})
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
 	return result, true
 }
 
-// tryCountSecretScanningAlerts counts open secret scanning alerts.
-func tryCountSecretScanningAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*AlertCount, bool) {
-	alerts, resp, err := client.SecretScanning.ListAlertsForRepo(ctx, org, repo, &github.SecretScanningAlertListOptions{
-		State:       "open",
-		ListOptions: github.ListOptions{PerPage: 100},
-	})
-	if handleAPIError(resp, err, "secret_scanning_alerts", meta) {
-		return nil, false
+// tryListRepoPendingInvitations lists pending repository invitations.
+func tryListRepoPendingInvitations(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]PendingInvitation, bool) {
+	var result []PendingInvitation
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		invitations, resp, err := client.Repositories.ListInvitations(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "pending_invitations", meta) {
+			return nil, false
+		}
+
+		for _, inv := range invitations {
+			pi := PendingInvitation{
+				Role:      inv.GetPermissions(),
+				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
+			}
+			if inv.Invitee != nil {
+				pi.Login = inv.Invitee.GetLogin()
+				pi.Email = inv.Invitee.GetEmail()
+			}
+			if inv.Inviter != nil {
+				pi.Inviter = inv.Inviter.GetLogin()
+			}
+			result = append(result, pi)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
-	return &AlertCount{Open: len(alerts)}, true
+	return result, true
 }
 
-// tryCountDependabotAlerts counts open Dependabot alerts with severity breakdown.
-func tryCountDependabotAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*DependabotAlertCount, bool) {
-	alerts, resp, err := client.Dependabot.ListRepoAlerts(ctx, org, repo, &github.ListAlertsOptions{
-		State: github.Ptr("open"),
-	})
-	if handleAPIError(resp, err, "dependabot_alerts", meta) {
-		return nil, false
+// tryCountRepoDirectCollaborators counts direct collaborators (bypassing teams).
+func tryCountRepoDirectCollaborators(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (int, bool) {
+	var count int
+	opts := &github.ListCollaboratorsOptions{
+		Affiliation: "direct",
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	for {
+		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "direct_collaborators_count", meta) {
+			return 0, false
+		}
+		count += len(collaborators)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
+	}
+
+	return count, true
+}
+
+// tryListRepoTeamPermissions lists team permissions.
+func tryListRepoTeamPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]TeamPermission, bool) {
+	var result []TeamPermission
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		teams, resp, err := client.Repositories.ListTeams(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "team_permissions", meta) {
+			return nil, false
+		}
+
+		for _, team := range teams {
+			result = append(result, TeamPermission{
+				Name:       team.GetName(),
+				Permission: team.GetPermission(),
+			})
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
+	}
+
+	return result, true
+}
+
+// tryCountRepoSecretScanningAlerts counts open secret scanning alerts.
+func tryCountRepoSecretScanningAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*AlertCount, bool) {
+	var count int
+	opts := &github.SecretScanningAlertListOptions{
+		State:       "open",
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	for {
+		alerts, resp, err := client.SecretScanning.ListAlertsForRepo(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "secret_scanning_alerts", meta) {
+			return nil, false
+		}
+		count += len(alerts)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.ListOptions.Page = resp.NextPage
+	}
+
+	return &AlertCount{Open: count}, true
+}
+
+// tryCountRepoDependabotAlerts counts open Dependabot alerts with severity breakdown.
+func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*DependabotAlertCount, bool) {
+	opts := &github.ListAlertsOptions{
+		State:       github.Ptr("open"),
+		ListOptions: github.ListOptions{PerPage: 100},
 	}
 
 	// Count by severity
-	severity := &DependabotAlertSeverity{}
-	critical, high, medium, low := 0, 0, 0, 0
+	var total, critical, high, medium, low int
 
-	for _, alert := range alerts {
-		if alert.SecurityAdvisory != nil && alert.SecurityAdvisory.Severity != nil {
-			switch *alert.SecurityAdvisory.Severity {
-			case "critical":
-				critical++
-			case "high":
-				high++
-			case "medium":
-				medium++
-			case "low":
-				low++
+	for {
+		alerts, resp, err := client.Dependabot.ListRepoAlerts(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "dependabot_alerts", meta) {
+			return nil, false
+		}
+
+		total += len(alerts)
+		for _, alert := range alerts {
+			if alert.SecurityAdvisory != nil && alert.SecurityAdvisory.Severity != nil {
+				switch *alert.SecurityAdvisory.Severity {
+				case "critical":
+					critical++
+				case "high":
+					high++
+				case "medium":
+					medium++
+				case "low":
+					low++
+				}
 			}
 		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.ListOptions.Page = resp.NextPage
 	}
 
+	severity := &DependabotAlertSeverity{}
 	if critical > 0 {
 		severity.Critical = &critical
 	}
@@ -469,7 +610,7 @@ func tryCountDependabotAlerts(ctx context.Context, client *github.Client, org, r
 	}
 
 	result := &DependabotAlertCount{
-		Open: len(alerts),
+		Open: total,
 	}
 
 	if critical > 0 || high > 0 || medium > 0 || low > 0 {
