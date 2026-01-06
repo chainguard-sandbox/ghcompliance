@@ -832,6 +832,129 @@ func comparePtrString(a, b *string) bool {
 	return *a == *b
 }
 
+// TestTryListOrgCodeSecurityConfigurations tests code security config listing with cursor pagination.
+func TestTryListOrgCodeSecurityConfigurations(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []codeSecurityConfigsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no configurations",
+			responses: []codeSecurityConfigsResponse{
+				{Configs: []*github.CodeSecurityConfiguration{}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single config with all security features",
+			responses: []codeSecurityConfigsResponse{
+				{
+					Configs: []*github.CodeSecurityConfiguration{
+						{
+							Name:                          "full-security",
+							Description:                   "Complete security configuration",
+							TargetType:                    github.Ptr("all"),
+							Enforcement:                   github.Ptr("enforced"),
+							SecretScanning:                github.Ptr("enabled"),
+							SecretScanningPushProtection:  github.Ptr("enabled"),
+							DependabotAlerts:              github.Ptr("enabled"),
+							DependabotSecurityUpdates:     github.Ptr("enabled"),
+							CodeScanningDefaultSetup:      github.Ptr("enabled"),
+							PrivateVulnerabilityReporting: github.Ptr("enabled"),
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "config with partial features (some nil)",
+			responses: []codeSecurityConfigsResponse{
+				{
+					Configs: []*github.CodeSecurityConfiguration{
+						{
+							Name:             "partial",
+							Description:      "Partial config",
+							SecretScanning:   github.Ptr("enabled"),
+							DependabotAlerts: github.Ptr("enabled"),
+							// Other fields nil
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []codeSecurityConfigsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Configs)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListOrgCodeSecurityConfigurations(context.Background(), client, "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+type codeSecurityConfigsResponse struct {
+	Configs    []*github.CodeSecurityConfiguration
+	StatusCode int
+	After      string
+	Error      string
+}
+
 // Helper function for org tests
 func mustParseTimeOrg(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
