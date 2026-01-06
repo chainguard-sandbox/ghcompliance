@@ -63,6 +63,7 @@ type OrgControls struct {
 	PendingInvitations         []PendingInvitation         `json:"pending_invitations,omitempty"`
 	GitHubApps                 []string                    `json:"github_apps,omitempty"`
 	CodeSecurityConfigurations []CodeSecurityConfiguration `json:"code_security_configurations,omitempty"`
+	RepositoryRulesets         []Ruleset                   `json:"repository_rulesets,omitempty"`
 }
 
 // OrgActionsPermissions represents organization-wide GitHub Actions permissions.

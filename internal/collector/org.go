@@ -132,6 +132,11 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.CodeSecurityConfigurations = configs
 	}
 
+	// Org-level repository rulesets
+	if rulesets, ok := tryListOrgRepositoryRulesets(ctx, client, org, controls.CollectionMeta); ok {
+		controls.RepositoryRulesets = rulesets
+	}
+
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 	// TODO: Track fields_collected, fields_attempted, api_calls_made
@@ -365,6 +370,34 @@ func tryListOrgCodeSecurityConfigurations(ctx context.Context, client *github.Cl
 			break
 		}
 		opts.After = &resp.After
+	}
+
+	return result, true
+}
+
+// tryListOrgRepositoryRulesets lists organization-wide repository rulesets.
+func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]Ruleset, bool) {
+	var result []Ruleset
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		rulesets, resp, err := client.Organizations.GetAllRepositoryRulesets(ctx, org, opts)
+		if handleAPIError(resp, err, "org_repository_rulesets", meta) {
+			return nil, false
+		}
+
+		for _, rs := range rulesets {
+			result = append(result, Ruleset{
+				Name:        rs.Name,
+				Enforcement: string(rs.Enforcement),
+				Source:      "Organization",
+			})
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
 	return result, true
