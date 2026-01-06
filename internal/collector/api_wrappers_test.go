@@ -475,6 +475,195 @@ func TestTryGetRepoCodeSecurityConfiguration(t *testing.T) {
 	}
 }
 
+// TestTryCheckRepoPrivateVulnerabilityReporting tests PVR status check via raw API.
+func TestTryCheckRepoPrivateVulnerabilityReporting(t *testing.T) {
+	tests := []struct {
+		name         string
+		enabled      bool
+		statusCode   int
+		hasError     bool
+		wantEnabled  bool
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name:         "PVR enabled",
+			enabled:      true,
+			statusCode:   200,
+			wantEnabled:  true,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "PVR disabled",
+			enabled:      false,
+			statusCode:   200,
+			wantEnabled:  false,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "permission denied",
+			statusCode:   403,
+			hasError:     true,
+			wantEnabled:  false,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+		{
+			name:         "not found (feature not available)",
+			statusCode:   404,
+			hasError:     true,
+			wantEnabled:  false,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.hasError {
+					w.WriteHeader(tt.statusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "error"})
+					return
+				}
+
+				w.WriteHeader(tt.statusCode)
+				_ = json.NewEncoder(w).Encode(map[string]bool{"enabled": tt.enabled})
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			enabled, ok := tryCheckRepoPrivateVulnerabilityReporting(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if enabled != tt.wantEnabled {
+				t.Errorf("enabled = %v, want %v", enabled, tt.wantEnabled)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestTryGetRepoBranchProtection tests branch protection retrieval with complex struct extraction.
+func TestTryGetRepoBranchProtection(t *testing.T) {
+	tests := []struct {
+		name         string
+		protection   *github.Protection
+		statusCode   int
+		hasError     bool
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "full protection",
+			protection: &github.Protection{
+				RequiredPullRequestReviews: &github.PullRequestReviewsEnforcement{
+					RequiredApprovingReviewCount: 2,
+					DismissStaleReviews:          true,
+					RequireCodeOwnerReviews:      true,
+				},
+				EnforceAdmins: &github.AdminEnforcement{
+					Enabled: true,
+				},
+				RequireLinearHistory: &github.RequireLinearHistory{
+					Enabled: true,
+				},
+				AllowForcePushes: &github.AllowForcePushes{
+					Enabled: false,
+				},
+				AllowDeletions: &github.AllowDeletions{
+					Enabled: false,
+				},
+				RequiredStatusChecks: &github.RequiredStatusChecks{
+					Checks: &[]*github.RequiredStatusCheck{
+						{Context: "ci/build"},
+						{Context: "ci/test"},
+					},
+				},
+			},
+			statusCode:   200,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "minimal protection",
+			protection: &github.Protection{
+				RequiredPullRequestReviews: &github.PullRequestReviewsEnforcement{
+					RequiredApprovingReviewCount: 1,
+				},
+			},
+			statusCode:   200,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "no protection (404)",
+			protection:   nil,
+			statusCode:   404,
+			hasError:     true,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+		{
+			name:         "permission denied",
+			protection:   nil,
+			statusCode:   403,
+			hasError:     true,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.hasError {
+					w.WriteHeader(tt.statusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "error"})
+					return
+				}
+
+				w.WriteHeader(tt.statusCode)
+				_ = json.NewEncoder(w).Encode(tt.protection)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryGetRepoBranchProtection(context.Background(), client, "test", "test", "main", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+
+			if tt.wantOK && result != nil {
+				// Verify struct fields are populated correctly
+				if tt.protection.RequiredPullRequestReviews != nil {
+					if result.RequiredApprovingReviewCount == nil {
+						t.Error("Expected RequiredApprovingReviewCount to be set")
+					} else if *result.RequiredApprovingReviewCount != tt.protection.RequiredPullRequestReviews.RequiredApprovingReviewCount {
+						t.Errorf("RequiredApprovingReviewCount = %d, want %d", *result.RequiredApprovingReviewCount, tt.protection.RequiredPullRequestReviews.RequiredApprovingReviewCount)
+					}
+				}
+			}
+		})
+	}
+}
+
 // Helper functions
 func compareBoolPtr(a, b *bool) bool {
 	if a == nil && b == nil {
