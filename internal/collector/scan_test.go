@@ -233,13 +233,12 @@ func TestScanOrgErrors(t *testing.T) {
 			baseURL, _ := url.Parse(server.URL + "/")
 			client.BaseURL = baseURL
 
-			result, err := ScanOrg(context.Background(), client, "test", logger)
+			_, err := ScanOrg(context.Background(), client, "test", logger)
 
 			if tt.wantError {
 				if err == nil {
 					t.Error("Expected error, got nil")
 				}
-				// Error cases may return nil or partial result - just verify error occurred
 			} else {
 				if err != nil {
 					t.Errorf("Expected no error, got %v", err)

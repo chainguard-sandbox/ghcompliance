@@ -308,6 +308,42 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 			wantWarnings: 0,
 		},
 		{
+			name: "alerts without Rule field",
+			responses: []codeScanningAlertsResponse{
+				{
+					Alerts: []*github.Alert{
+						{Rule: nil}, // No rule
+						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("high")}},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount: 2,
+			wantSeverity: &CodeScanningAlertSeverity{
+				High: github.Ptr(1),
+			},
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "alerts with nil severity fields",
+			responses: []codeScanningAlertsResponse{
+				{
+					Alerts: []*github.Alert{
+						{Rule: &github.Rule{SecuritySeverityLevel: nil, Severity: nil}},
+						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("medium")}},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount: 2,
+			wantSeverity: &CodeScanningAlertSeverity{
+				Medium: github.Ptr(1),
+			},
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
 			name: "permission denied",
 			responses: []codeScanningAlertsResponse{
 				{StatusCode: 403, Error: "forbidden"},
