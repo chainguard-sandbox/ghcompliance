@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -664,7 +665,7 @@ func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, or
 		Open: total,
 	}
 
-	if critical > 0 || high > 0 || medium > 0 || low > 0 {
+	if cmp.Or(critical, high, medium, low) > 0 {
 		result.Severity = severity
 	}
 
@@ -743,7 +744,7 @@ func tryCountRepoCodeScanningAlerts(ctx context.Context, client *github.Client, 
 		Open: total,
 	}
 
-	if critical > 0 || high > 0 || medium > 0 || low > 0 || warning > 0 || note > 0 {
+	if cmp.Or(critical, high, medium, low, warning, note) > 0 {
 		result.Severity = severity
 	}
 
