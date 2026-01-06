@@ -121,12 +121,12 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 	}
 
 	// Repository rulesets
-	if rulesets, ok := tryCheckRepoRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
+	if rulesets, ok := tryListRepoRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.Rulesets = rulesets
 	}
 
 	// Legacy branch protection (default branch only)
-	if bp, ok := tryCheckRepoBranchProtection(ctx, client, org, repo, repoData.GetDefaultBranch(), controls.CollectionMeta); ok {
+	if bp, ok := tryGetRepoBranchProtection(ctx, client, org, repo, repoData.GetDefaultBranch(), controls.CollectionMeta); ok {
 		controls.BranchProtection = bp
 	}
 
@@ -227,8 +227,8 @@ func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *gith
 	return result.Enabled, true
 }
 
-// tryCheckRepoRulesets gets all rulesets that apply to the repository.
-func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
+// tryListRepoRulesets lists all rulesets that apply to the repository.
+func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
 	var result []Ruleset
 	includesParents := false
 	opts := &github.RepositoryListRulesetsOptions{
@@ -259,8 +259,8 @@ func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo 
 	return result, true
 }
 
-// tryCheckRepoBranchProtection checks legacy branch protection for the default branch.
-func tryCheckRepoBranchProtection(ctx context.Context, client *github.Client, org, repo, branch string, meta *CollectionMetadata) (*BranchProtection, bool) {
+// tryGetRepoBranchProtection gets legacy branch protection for the default branch.
+func tryGetRepoBranchProtection(ctx context.Context, client *github.Client, org, repo, branch string, meta *CollectionMetadata) (*BranchProtection, bool) {
 	protection, resp, err := client.Repositories.GetBranchProtection(ctx, org, repo, branch)
 	if handleAPIError(resp, err, "repo_branch_protection", meta) {
 		return nil, false
