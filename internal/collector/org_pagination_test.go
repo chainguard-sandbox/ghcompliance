@@ -504,6 +504,332 @@ type orgInvitationsResponse struct {
 	Error       string
 }
 
+// TestTryListOrgGitHubApps tests listing GitHub App installations.
+func TestTryListOrgGitHubApps(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []orgInstallationsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no installations",
+			responses: []orgInstallationsResponse{
+				{Installations: &github.OrganizationInstallations{Installations: []*github.Installation{}}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single page with apps",
+			responses: []orgInstallationsResponse{
+				{
+					Installations: &github.OrganizationInstallations{
+						Installations: []*github.Installation{
+							{AppSlug: github.Ptr("github-actions")},
+							{AppSlug: github.Ptr("dependabot")},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "installation without app slug",
+			responses: []orgInstallationsResponse{
+				{
+					Installations: &github.OrganizationInstallations{
+						Installations: []*github.Installation{
+							{AppSlug: github.Ptr("app1")},
+							{AppSlug: nil}, // No slug
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1, // Only one with slug
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages",
+			responses: []orgInstallationsResponse{
+				{
+					Installations: &github.OrganizationInstallations{
+						Installations: []*github.Installation{
+							{AppSlug: github.Ptr("app1")},
+						},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Installations: &github.OrganizationInstallations{
+						Installations: []*github.Installation{
+							{AppSlug: github.Ptr("app2")},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []orgInstallationsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/orgs/test/installations?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Installations)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListOrgGitHubApps(context.Background(), client, "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// Additional helper types
+type orgInstallationsResponse struct {
+	Installations *github.OrganizationInstallations
+	StatusCode    int
+	NextPage      int
+	Error         string
+}
+
+// TestTryListOrgSecurityManagerTeams tests listing security manager teams.
+func TestTryListOrgSecurityManagerTeams(t *testing.T) {
+	tests := []struct {
+		name         string
+		teams        []*github.Team
+		statusCode   int
+		hasError     bool
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name:         "no teams",
+			teams:        []*github.Team{},
+			statusCode:   200,
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple teams",
+			teams: []*github.Team{
+				{Name: github.Ptr("Security")},
+				{Name: github.Ptr("Compliance")},
+				{Name: github.Ptr("Audit")},
+			},
+			statusCode:   200,
+			wantCount:    3,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "permission denied",
+			teams:        nil,
+			statusCode:   403,
+			hasError:     true,
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+		{
+			name:         "not found",
+			teams:        nil,
+			statusCode:   404,
+			hasError:     true,
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.hasError {
+					w.WriteHeader(tt.statusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "error"})
+					return
+				}
+
+				w.WriteHeader(tt.statusCode)
+				_ = json.NewEncoder(w).Encode(tt.teams)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListOrgSecurityManagerTeams(context.Background(), client, "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestTryGetOrgActionsPermissions tests org-level Actions permissions retrieval.
+func TestTryGetOrgActionsPermissions(t *testing.T) {
+	tests := []struct {
+		name         string
+		perms        *github.ActionsPermissions
+		statusCode   int
+		hasError     bool
+		wantPerms    *OrgActionsPermissions
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "enabled with selected repos",
+			perms: &github.ActionsPermissions{
+				EnabledRepositories: github.Ptr("selected"),
+				AllowedActions:      github.Ptr("selected"),
+			},
+			statusCode: 200,
+			wantPerms: &OrgActionsPermissions{
+				EnabledRepositories: github.Ptr("selected"),
+				AllowedActions:      github.Ptr("selected"),
+			},
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "enabled for all repos",
+			perms: &github.ActionsPermissions{
+				EnabledRepositories: github.Ptr("all"),
+				AllowedActions:      github.Ptr("all"),
+			},
+			statusCode: 200,
+			wantPerms: &OrgActionsPermissions{
+				EnabledRepositories: github.Ptr("all"),
+				AllowedActions:      github.Ptr("all"),
+			},
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "permission denied",
+			perms:        nil,
+			statusCode:   403,
+			hasError:     true,
+			wantPerms:    nil,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.hasError {
+					w.WriteHeader(tt.statusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "error"})
+					return
+				}
+
+				w.WriteHeader(tt.statusCode)
+				_ = json.NewEncoder(w).Encode(tt.perms)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryGetOrgActionsPermissions(context.Background(), client, "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+
+			if tt.wantPerms != nil && result != nil {
+				if !comparePtrString(result.EnabledRepositories, tt.wantPerms.EnabledRepositories) {
+					t.Errorf("EnabledRepositories = %v, want %v", result.EnabledRepositories, tt.wantPerms.EnabledRepositories)
+				}
+				if !comparePtrString(result.AllowedActions, tt.wantPerms.AllowedActions) {
+					t.Errorf("AllowedActions = %v, want %v", result.AllowedActions, tt.wantPerms.AllowedActions)
+				}
+			}
+		})
+	}
+}
+
+// Helper to compare string pointers
+func comparePtrString(a, b *string) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
 // Helper function for org tests
 func mustParseTimeOrg(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
