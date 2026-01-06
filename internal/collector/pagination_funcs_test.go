@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/google/go-github/v80/github"
 )
@@ -388,6 +389,373 @@ func TestTryCountRepoSecretScanningAlerts(t *testing.T) {
 	}
 }
 
+// TestTryListRepoOutsideCollaborators tests listing outside collaborators with details.
+func TestTryListRepoOutsideCollaborators(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []collaboratorsDetailResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "empty list",
+			responses: []collaboratorsDetailResponse{
+				{Collaborators: []*github.User{}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single page with details",
+			responses: []collaboratorsDetailResponse{
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user1"), RoleName: github.Ptr("admin")},
+						{Login: github.Ptr("user2"), RoleName: github.Ptr("write")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages",
+			responses: []collaboratorsDetailResponse{
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user1"), RoleName: github.Ptr("read")},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user2"), RoleName: github.Ptr("write")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []collaboratorsDetailResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("affiliation") != "outside" {
+					t.Errorf("Expected affiliation=outside, got %s", r.URL.Query().Get("affiliation"))
+				}
+
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/repos/test/test/collaborators?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Collaborators)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListRepoOutsideCollaborators(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+
+			// Verify details are populated correctly
+			if tt.wantOK && tt.wantCount > 0 {
+				if result[0].Login == "" {
+					t.Error("Expected Login to be populated")
+				}
+				if result[0].Permission == "" {
+					t.Error("Expected Permission to be populated")
+				}
+			}
+		})
+	}
+}
+
+// TestTryListRepoPendingInvitations tests listing pending invitations with details.
+func TestTryListRepoPendingInvitations(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []invitationsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no invitations",
+			responses: []invitationsResponse{
+				{Invitations: []*github.RepositoryInvitation{}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single page with complete details",
+			responses: []invitationsResponse{
+				{
+					Invitations: []*github.RepositoryInvitation{
+						{
+							Permissions: github.Ptr("write"),
+							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-01T00:00:00Z")},
+							Invitee:     &github.User{Login: github.Ptr("invitee1"), Email: github.Ptr("invitee1@example.com")},
+							Inviter:     &github.User{Login: github.Ptr("inviter1")},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages with partial details",
+			responses: []invitationsResponse{
+				{
+					Invitations: []*github.RepositoryInvitation{
+						{
+							Permissions: github.Ptr("read"),
+							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-01T00:00:00Z")},
+							Invitee:     &github.User{Login: github.Ptr("user1")},
+							// No inviter
+						},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Invitations: []*github.RepositoryInvitation{
+						{
+							Permissions: github.Ptr("admin"),
+							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-02T00:00:00Z")},
+							// No invitee
+							Inviter: &github.User{Login: github.Ptr("inviter2")},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []invitationsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/repos/test/test/invitations?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Invitations)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListRepoPendingInvitations(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestTryCountRepoDirectCollaborators tests direct collaborator counting.
+func TestTryCountRepoDirectCollaborators(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []collaboratorsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no collaborators",
+			responses: []collaboratorsResponse{
+				{Collaborators: []*github.User{}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single page",
+			responses: []collaboratorsResponse{
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user1")},
+						{Login: github.Ptr("user2")},
+						{Login: github.Ptr("user3")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    3,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages",
+			responses: []collaboratorsResponse{
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user1")},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Collaborators: []*github.User{
+						{Login: github.Ptr("user2")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []collaboratorsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				// Verify affiliation parameter
+				if r.URL.Query().Get("affiliation") != "direct" {
+					t.Errorf("Expected affiliation=direct, got %s", r.URL.Query().Get("affiliation"))
+				}
+
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/repos/test/test/collaborators?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Collaborators)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			count, ok := tryCountRepoDirectCollaborators(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if count != tt.wantCount {
+				t.Errorf("count = %d, want %d", count, tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
 // Helper types for mock responses
 type deployKeysResponse struct {
 	Keys       []*github.Key
@@ -403,9 +771,32 @@ type collaboratorsResponse struct {
 	Error         string
 }
 
+type collaboratorsDetailResponse struct {
+	Collaborators []*github.User
+	StatusCode    int
+	NextPage      int
+	Error         string
+}
+
+type invitationsResponse struct {
+	Invitations []*github.RepositoryInvitation
+	StatusCode  int
+	NextPage    int
+	Error       string
+}
+
 type secretScanningAlertsResponse struct {
 	Alerts     []*github.SecretScanningAlert
 	StatusCode int
 	NextPage   int
 	Error      string
+}
+
+// Helper function to parse time strings for tests
+func mustParseTime(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return t
 }
