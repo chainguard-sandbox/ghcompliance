@@ -236,14 +236,14 @@ func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, 
 		}
 
 		for _, c := range collaborators {
-			ec := ExternalCollaborator{
+			collaborator := ExternalCollaborator{
 				Login:      c.GetLogin(),
 				Permission: c.GetRoleName(),
 			}
 			if c.TwoFactorAuthentication != nil {
-				ec.TwoFactorEnabled = c.TwoFactorAuthentication
+				collaborator.TwoFactorEnabled = c.TwoFactorAuthentication
 			}
-			result = append(result, ec)
+			result = append(result, collaborator)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -267,20 +267,20 @@ func tryListOrgPendingInvitations(ctx context.Context, client *github.Client, or
 		}
 
 		for _, inv := range invitations {
-			pi := PendingInvitation{
+			invitation := PendingInvitation{
 				Role:      inv.GetRole(),
 				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
 			}
 			if inv.Login != nil {
-				pi.Login = *inv.Login
+				invitation.Login = *inv.Login
 			}
 			if inv.Email != nil {
-				pi.Email = *inv.Email
+				invitation.Email = *inv.Email
 			}
 			if inv.Inviter != nil {
-				pi.Inviter = inv.Inviter.GetLogin()
+				invitation.Inviter = inv.Inviter.GetLogin()
 			}
-			result = append(result, pi)
+			result = append(result, invitation)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -335,32 +335,32 @@ func tryListOrgCodeSecurityConfigurations(ctx context.Context, client *github.Cl
 			return nil, false
 		}
 
-		for _, cfg := range configs {
+		for _, apiConfig := range configs {
 			config := CodeSecurityConfiguration{
-				Name:              cfg.Name,
-				Description:       cfg.Description,
-				TargetType:        cfg.GetTargetType(),
-				EnforcementStatus: cfg.GetEnforcement(),
+				Name:              apiConfig.Name,
+				Description:       apiConfig.Description,
+				TargetType:        apiConfig.GetTargetType(),
+				EnforcementStatus: apiConfig.GetEnforcement(),
 			}
 
 			// Security features
-			if cfg.SecretScanning != nil {
-				config.SecretScanning = cfg.SecretScanning
+			if apiConfig.SecretScanning != nil {
+				config.SecretScanning = apiConfig.SecretScanning
 			}
-			if cfg.SecretScanningPushProtection != nil {
-				config.SecretScanningPushProtection = cfg.SecretScanningPushProtection
+			if apiConfig.SecretScanningPushProtection != nil {
+				config.SecretScanningPushProtection = apiConfig.SecretScanningPushProtection
 			}
-			if cfg.DependabotAlerts != nil {
-				config.DependabotAlerts = cfg.DependabotAlerts
+			if apiConfig.DependabotAlerts != nil {
+				config.DependabotAlerts = apiConfig.DependabotAlerts
 			}
-			if cfg.DependabotSecurityUpdates != nil {
-				config.DependabotSecurityUpdates = cfg.DependabotSecurityUpdates
+			if apiConfig.DependabotSecurityUpdates != nil {
+				config.DependabotSecurityUpdates = apiConfig.DependabotSecurityUpdates
 			}
-			if cfg.CodeScanningDefaultSetup != nil {
-				config.CodeScanningDefaultSetup = cfg.CodeScanningDefaultSetup
+			if apiConfig.CodeScanningDefaultSetup != nil {
+				config.CodeScanningDefaultSetup = apiConfig.CodeScanningDefaultSetup
 			}
-			if cfg.PrivateVulnerabilityReporting != nil {
-				config.PrivateVulnerabilityReporting = cfg.PrivateVulnerabilityReporting
+			if apiConfig.PrivateVulnerabilityReporting != nil {
+				config.PrivateVulnerabilityReporting = apiConfig.PrivateVulnerabilityReporting
 			}
 
 			result = append(result, config)
@@ -386,16 +386,16 @@ func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, or
 			return nil, false
 		}
 
-		for _, rs := range rulesets {
+		for _, rulesetSummary := range rulesets {
 			// Fetch full ruleset details to get rules
-			fullRuleset, resp, err := client.Organizations.GetRepositoryRuleset(ctx, org, rs.GetID())
+			fullRuleset, resp, err := client.Organizations.GetRepositoryRuleset(ctx, org, rulesetSummary.GetID())
 			if handleAPIError(resp, err, "org_repository_ruleset_details", meta) || fullRuleset == nil {
 				// If we can't get details, include summary only
 				result = append(result, Ruleset{
-					ID:          rs.GetID(),
-					Name:        rs.Name,
-					Enforcement: string(rs.Enforcement),
-					Target:      getTarget(rs.Target),
+					ID:          rulesetSummary.GetID(),
+					Name:        rulesetSummary.Name,
+					Enforcement: string(rulesetSummary.Enforcement),
+					Target:      getTarget(rulesetSummary.Target),
 					Source:      "Organization",
 				})
 				continue
@@ -499,10 +499,10 @@ func extractRulesetDetails(rs *github.RepositoryRuleset, source string) Ruleset 
 	// Required workflows
 	if rules.Workflows != nil {
 		ruleTypes = append(ruleTypes, "workflows")
-		if wfs := rules.Workflows.Workflows; wfs != nil {
-			for _, wf := range wfs {
-				if wf.Path != "" {
-					workflows = append(workflows, wf.Path)
+		if workflowList := rules.Workflows.Workflows; workflowList != nil {
+			for _, workflow := range workflowList {
+				if workflow.Path != "" {
+					workflows = append(workflows, workflow.Path)
 				}
 			}
 		}

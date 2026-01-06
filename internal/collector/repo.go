@@ -271,23 +271,23 @@ func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo s
 			return nil, false
 		}
 
-		for _, rs := range rulesets {
+		for _, rulesetSummary := range rulesets {
 			// Fetch full ruleset details to get rules
-			fullRuleset, resp, err := client.Repositories.GetRuleset(ctx, org, repo, rs.GetID(), false)
+			fullRuleset, resp, err := client.Repositories.GetRuleset(ctx, org, repo, rulesetSummary.GetID(), false)
 			if handleAPIError(resp, err, "repo_ruleset_details", meta) || fullRuleset == nil {
 				// If we can't get details, include summary only
 				result = append(result, Ruleset{
-					ID:          rs.GetID(),
-					Name:        rs.Name,
-					Enforcement: string(rs.Enforcement),
-					Target:      getTarget(rs.Target),
-					Source:      rs.Source,
+					ID:          rulesetSummary.GetID(),
+					Name:        rulesetSummary.Name,
+					Enforcement: string(rulesetSummary.Enforcement),
+					Target:      getTarget(rulesetSummary.Target),
+					Source:      rulesetSummary.Source,
 				})
 				continue
 			}
 
 			// Extract detailed ruleset information
-			ruleset := extractRulesetDetails(fullRuleset, rs.Source)
+			ruleset := extractRulesetDetails(fullRuleset, rulesetSummary.Source)
 			result = append(result, ruleset)
 		}
 
@@ -311,43 +311,43 @@ func tryGetRepoBranchProtection(ctx context.Context, client *github.Client, org,
 		return nil, false
 	}
 
-	bp := &BranchProtection{}
+	result := &BranchProtection{}
 
 	if protection.RequiredPullRequestReviews != nil {
 		count := protection.RequiredPullRequestReviews.RequiredApprovingReviewCount
-		bp.RequiredApprovingReviewCount = &count
-		bp.DismissStaleReviews = &protection.RequiredPullRequestReviews.DismissStaleReviews
-		bp.RequireCodeOwnerReviews = &protection.RequiredPullRequestReviews.RequireCodeOwnerReviews
+		result.RequiredApprovingReviewCount = &count
+		result.DismissStaleReviews = &protection.RequiredPullRequestReviews.DismissStaleReviews
+		result.RequireCodeOwnerReviews = &protection.RequiredPullRequestReviews.RequireCodeOwnerReviews
 	}
 
 	if protection.EnforceAdmins != nil {
 		enabled := protection.EnforceAdmins.Enabled
-		bp.EnforceAdmins = &enabled
+		result.EnforceAdmins = &enabled
 	}
 
 	if protection.RequireLinearHistory != nil {
 		enabled := protection.RequireLinearHistory.Enabled
-		bp.RequireLinearHistory = &enabled
+		result.RequireLinearHistory = &enabled
 	}
 
 	if protection.AllowForcePushes != nil {
 		enabled := protection.AllowForcePushes.Enabled
-		bp.AllowForcePushes = &enabled
+		result.AllowForcePushes = &enabled
 	}
 
 	if protection.AllowDeletions != nil {
 		enabled := protection.AllowDeletions.Enabled
-		bp.AllowDeletions = &enabled
+		result.AllowDeletions = &enabled
 	}
 
 	if protection.RequiredStatusChecks != nil && protection.RequiredStatusChecks.Checks != nil {
 		count := len(*protection.RequiredStatusChecks.Checks)
 		if count > 0 {
-			bp.RequiredStatusChecksCount = &count
+			result.RequiredStatusChecksCount = &count
 		}
 	}
 
-	return bp, true
+	return result, true
 }
 
 // tryCheckRepoCodeowners checks if CODEOWNERS file exists.
@@ -482,11 +482,11 @@ func tryListRepoOutsideCollaborators(ctx context.Context, client *github.Client,
 		}
 
 		for _, c := range collaborators {
-			ec := ExternalCollaborator{
+			collaborator := ExternalCollaborator{
 				Login:      c.GetLogin(),
 				Permission: c.GetRoleName(),
 			}
-			result = append(result, ec)
+			result = append(result, collaborator)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -510,18 +510,18 @@ func tryListRepoPendingInvitations(ctx context.Context, client *github.Client, o
 		}
 
 		for _, inv := range invitations {
-			pi := PendingInvitation{
+			invitation := PendingInvitation{
 				Role:      inv.GetPermissions(),
 				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
 			}
 			if inv.Invitee != nil {
-				pi.Login = inv.Invitee.GetLogin()
-				pi.Email = inv.Invitee.GetEmail()
+				invitation.Login = inv.Invitee.GetLogin()
+				invitation.Email = inv.Invitee.GetEmail()
 			}
 			if inv.Inviter != nil {
-				pi.Inviter = inv.Inviter.GetLogin()
+				invitation.Inviter = inv.Inviter.GetLogin()
 			}
-			result = append(result, pi)
+			result = append(result, invitation)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
