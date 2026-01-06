@@ -183,3 +183,85 @@ func TestCollectAlerts(t *testing.T) {
 		t.Error("Expected CodeScanningAlerts to be set")
 	}
 }
+
+// TestCollectSecurityFeatures tests the security features orchestration function.
+func TestCollectSecurityFeatures(t *testing.T) {
+	tests := []struct {
+		name    string
+		private bool
+	}{
+		{
+			name:    "public repo collects PVR",
+			private: false,
+		},
+		{
+			name:    "private repo skips PVR",
+			private: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pvrCalled := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/repos/test/test/private-vulnerability-reporting":
+					pvrCalled = true
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(map[string]bool{"enabled": true})
+				case "/orgs/test/repos/test/code-security-configuration":
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(&github.RepositoryCodeSecurityConfiguration{
+						Configuration: &github.CodeSecurityConfiguration{Name: "default"},
+					})
+				case "/repos/test/test/rulesets":
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode([]*github.RepositoryRuleset{})
+				case "/repos/test/test/branches/main/protection":
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(&github.Protection{})
+				case "/repos/test/test/contents/.github/CODEOWNERS":
+					w.WriteHeader(404)
+				case "/repos/test/test/contents/docs/CODEOWNERS":
+					w.WriteHeader(404)
+				case "/repos/test/test/contents/CODEOWNERS":
+					w.WriteHeader(404)
+				case "/repos/test/test/environments":
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(&github.EnvResponse{Environments: []*github.Environment{}})
+				default:
+					w.WriteHeader(404)
+				}
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			repoData := &github.Repository{
+				Private:       github.Ptr(tt.private),
+				DefaultBranch: github.Ptr("main"),
+			}
+
+			controls := &RepoControls{
+				CollectionMeta: &CollectionMetadata{Warnings: []CollectionWarning{}},
+			}
+
+			collectSecurityFeatures(context.Background(), client, "test", "test", repoData, controls)
+
+			// Verify PVR is only called for public repos
+			if !tt.private && !pvrCalled {
+				t.Error("Expected PVR to be called for public repo")
+			}
+			if tt.private && pvrCalled {
+				t.Error("Expected PVR to be skipped for private repo")
+			}
+
+			// Function should complete successfully
+			// (Not all API calls may succeed with mocks, but the function should run)
+			if controls.CollectionMeta == nil {
+				t.Error("Expected CollectionMeta to be initialized")
+			}
+		})
+	}
+}
