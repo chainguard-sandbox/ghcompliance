@@ -160,7 +160,9 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 				}
 
 				w.WriteHeader(tt.statusCode)
-				_ = json.NewEncoder(w).Encode(tt.response)
+				if tt.response != nil {
+					_ = json.NewEncoder(w).Encode(tt.response)
+				}
 			}))
 			defer server.Close()
 
@@ -257,7 +259,9 @@ func TestTryGetRepoForkPRWorkflowPermissions(t *testing.T) {
 				}
 
 				w.WriteHeader(tt.statusCode)
-				_ = json.NewEncoder(w).Encode(tt.response)
+				if tt.response != nil {
+					_ = json.NewEncoder(w).Encode(tt.response)
+				}
 			}))
 			defer server.Close()
 
@@ -423,6 +427,26 @@ func TestTryGetRepoCodeSecurityConfiguration(t *testing.T) {
 			wantWarnings: 0,
 		},
 		{
+			name:         "nil response body returns false",
+			response:     nil,
+			statusCode:   200,
+			hasError:     false,
+			wantConfig:   "",
+			wantOK:       false,
+			wantWarnings: 0,
+		},
+		{
+			name: "nil Configuration field returns false",
+			response: &github.RepositoryCodeSecurityConfiguration{
+				Configuration: nil,
+			},
+			statusCode:   200,
+			hasError:     false,
+			wantConfig:   "",
+			wantOK:       false,
+			wantWarnings: 0,
+		},
+		{
 			name:         "permission denied",
 			response:     nil,
 			statusCode:   403,
@@ -452,7 +476,9 @@ func TestTryGetRepoCodeSecurityConfiguration(t *testing.T) {
 				}
 
 				w.WriteHeader(tt.statusCode)
-				_ = json.NewEncoder(w).Encode(tt.response)
+				if tt.response != nil {
+					_ = json.NewEncoder(w).Encode(tt.response)
+				}
 			}))
 			defer server.Close()
 

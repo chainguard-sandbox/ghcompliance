@@ -790,7 +790,9 @@ func TestTryGetOrgActionsPermissions(t *testing.T) {
 				}
 
 				w.WriteHeader(tt.statusCode)
-				_ = json.NewEncoder(w).Encode(tt.perms)
+				if tt.perms != nil {
+					_ = json.NewEncoder(w).Encode(tt.perms)
+				}
 			}))
 			defer server.Close()
 
