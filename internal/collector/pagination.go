@@ -22,6 +22,7 @@ import (
 //   - *github.AlertListOptions - Embeds both ListOptions and ListCursorOptions
 //   - *github.SecretScanningAlertListOptions - Embeds both ListOptions and ListCursorOptions
 //   - *github.ListCollaboratorsOptions - Embeds ListOptions
+//   - *github.ListOutsideCollaboratorsOptions - Embeds ListOptions
 //   - *github.RepositoryListRulesetsOptions - Embeds ListOptions
 //   - *github.EnvironmentListOptions - Embeds ListOptions
 //
@@ -37,6 +38,8 @@ func setPaginationNextPage(opts any, nextPage int) {
 	case *github.SecretScanningAlertListOptions:
 		v.ListOptions.Page = nextPage
 	case *github.ListCollaboratorsOptions:
+		v.Page = nextPage
+	case *github.ListOutsideCollaboratorsOptions:
 		v.Page = nextPage
 	case *github.RepositoryListRulesetsOptions:
 		v.Page = nextPage
