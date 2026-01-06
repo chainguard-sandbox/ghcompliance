@@ -292,6 +292,189 @@ func TestTryGetRepoForkPRWorkflowPermissions(t *testing.T) {
 	}
 }
 
+// TestTryCheckRepoCodeowners tests CODEOWNERS file detection across multiple paths.
+func TestTryCheckRepoCodeowners(t *testing.T) {
+	tests := []struct {
+		name          string
+		filesFound    map[string]bool // path -> exists
+		wantExists    bool
+		wantOK        bool
+		wantWarnings  int
+		expectWarning bool
+	}{
+		{
+			name: "CODEOWNERS in .github",
+			filesFound: map[string]bool{
+				".github/CODEOWNERS": true,
+			},
+			wantExists:   true,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "CODEOWNERS in docs",
+			filesFound: map[string]bool{
+				".github/CODEOWNERS": false,
+				"docs/CODEOWNERS":    true,
+			},
+			wantExists:   true,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "CODEOWNERS in root",
+			filesFound: map[string]bool{
+				".github/CODEOWNERS": false,
+				"docs/CODEOWNERS":    false,
+				"CODEOWNERS":         true,
+			},
+			wantExists:   true,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "no CODEOWNERS file",
+			filesFound: map[string]bool{
+				".github/CODEOWNERS": false,
+				"docs/CODEOWNERS":    false,
+				"CODEOWNERS":         false,
+			},
+			wantExists:   false,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied on first check",
+			filesFound: map[string]bool{
+				".github/CODEOWNERS": false, // Will return 403
+			},
+			wantExists:    false,
+			wantOK:        false,
+			wantWarnings:  1,
+			expectWarning: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				path := r.URL.Path
+				// Extract the file path from the URL (e.g., /repos/test/test/contents/.github/CODEOWNERS)
+				var filePath string
+				if len(path) > len("/repos/test/test/contents/") {
+					filePath = path[len("/repos/test/test/contents/"):]
+				}
+
+				exists, ok := tt.filesFound[filePath]
+				switch {
+				case ok && exists:
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(map[string]string{"content": "base64content"})
+				case ok && !exists && tt.expectWarning:
+					w.WriteHeader(403)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "forbidden"})
+				default:
+					w.WriteHeader(404)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "not found"})
+				}
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			exists, ok := tryCheckRepoCodeowners(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if exists != tt.wantExists {
+				t.Errorf("exists = %v, want %v", exists, tt.wantExists)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestTryGetRepoCodeSecurityConfiguration tests code security config retrieval.
+func TestTryGetRepoCodeSecurityConfiguration(t *testing.T) {
+	tests := []struct {
+		name         string
+		response     *github.RepositoryCodeSecurityConfiguration
+		statusCode   int
+		hasError     bool
+		wantConfig   string
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "configuration exists",
+			response: &github.RepositoryCodeSecurityConfiguration{
+				Configuration: &github.CodeSecurityConfiguration{
+					Name: "default-config",
+				},
+			},
+			statusCode:   200,
+			wantConfig:   "default-config",
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name:         "permission denied",
+			response:     nil,
+			statusCode:   403,
+			hasError:     true,
+			wantConfig:   "",
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+		{
+			name:         "not found",
+			response:     nil,
+			statusCode:   404,
+			hasError:     true,
+			wantConfig:   "",
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.hasError {
+					w.WriteHeader(tt.statusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": "error"})
+					return
+				}
+
+				w.WriteHeader(tt.statusCode)
+				_ = json.NewEncoder(w).Encode(tt.response)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			config, ok := tryGetRepoCodeSecurityConfiguration(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if config != tt.wantConfig {
+				t.Errorf("config = %q, want %q", config, tt.wantConfig)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
 // Helper functions
 func compareBoolPtr(a, b *bool) bool {
 	if a == nil && b == nil {
