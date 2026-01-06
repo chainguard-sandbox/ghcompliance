@@ -111,6 +111,9 @@ type RepoControls struct {
 	Rulesets         []Ruleset         `json:"rulesets,omitempty"`
 	BranchProtection *BranchProtection `json:"branch_protection,omitempty"`
 
+	// Deployment environments
+	Environments []Environment `json:"environments,omitempty"`
+
 	// Repository configuration
 	Private       bool   `json:"private"`
 	Visibility    string `json:"visibility"`
@@ -240,4 +243,15 @@ type CodeSecurityConfiguration struct {
 	CodeScanningDefaultSetup      *string `json:"code_scanning_default_setup,omitempty"`
 	PrivateVulnerabilityReporting *string `json:"private_vulnerability_reporting,omitempty"`
 	EnforcementStatus             string  `json:"enforcement_status"` // active, enforced, disabled
+}
+
+// Environment represents a deployment environment with protection rules.
+type Environment struct {
+	Name                   string  `json:"name"`
+	ProtectionRulesCount   int     `json:"protection_rules_count"`
+	RequiredReviewersCount int     `json:"required_reviewers_count"`
+	WaitTimer              int     `json:"wait_timer"`                         // minutes
+	DeploymentBranchPolicy *string `json:"deployment_branch_policy,omitempty"` // protected_branches, custom, all
+	PreventSelfReview      *bool   `json:"prevent_self_review,omitempty"`
+	CustomBranchPolicies   *bool   `json:"custom_branch_policies,omitempty"`
 }

@@ -139,6 +139,11 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 	if hasCodeowners, ok := tryCheckRepoCodeowners(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.HasCodeowners = &hasCodeowners
 	}
+
+	// Deployment environments
+	if environments, ok := tryListRepoEnvironments(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.Environments = environments
+	}
 }
 
 // collectActionsSettings collects GitHub Actions security settings.
@@ -728,6 +733,83 @@ func tryCountRepoCodeScanningAlerts(ctx context.Context, client *github.Client, 
 
 	if critical > 0 || high > 0 || medium > 0 || low > 0 || warning > 0 || note > 0 {
 		result.Severity = severity
+	}
+
+	return result, true
+}
+
+// tryListRepoEnvironments lists deployment environments with protection details.
+func tryListRepoEnvironments(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Environment, bool) {
+	opts := &github.EnvironmentListOptions{
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	var result []Environment
+
+	for {
+		envResp, resp, err := client.Repositories.ListEnvironments(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "repo_environments", meta) {
+			return nil, false
+		}
+
+		if envResp == nil || envResp.Environments == nil {
+			break
+		}
+
+		for _, env := range envResp.Environments {
+			environment := Environment{
+				Name:      env.GetName(),
+				WaitTimer: env.GetWaitTimer(),
+			}
+
+			// Protection rules
+			if env.ProtectionRules == nil {
+				result = append(result, environment)
+				continue
+			}
+
+			environment.ProtectionRulesCount = len(env.ProtectionRules)
+
+			// Count required reviewers
+			for _, rule := range env.ProtectionRules {
+				if rule.Type == nil || *rule.Type != "required_reviewers" {
+					continue
+				}
+				environment.RequiredReviewersCount += len(rule.Reviewers)
+			}
+
+			// Check for prevent_self_review across all protection rules
+			for _, rule := range env.ProtectionRules {
+				if rule.PreventSelfReview != nil && *rule.PreventSelfReview {
+					preventSelfReview := true
+					environment.PreventSelfReview = &preventSelfReview
+					break // Only need to find one
+				}
+			}
+
+			// Deployment branch policy
+			if env.DeploymentBranchPolicy != nil {
+				if protected := env.DeploymentBranchPolicy.ProtectedBranches; protected != nil && *protected {
+					policy := "protected_branches"
+					environment.DeploymentBranchPolicy = &policy
+				} else if custom := env.DeploymentBranchPolicy.CustomBranchPolicies; custom != nil && *custom {
+					policy := "custom"
+					environment.DeploymentBranchPolicy = &policy
+					customPolicies := true
+					environment.CustomBranchPolicies = &customPolicies
+				} else {
+					policy := "all"
+					environment.DeploymentBranchPolicy = &policy
+				}
+			}
+
+			result = append(result, environment)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
 	return result, true
