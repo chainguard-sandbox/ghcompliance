@@ -139,7 +139,7 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 func tryListOrgSecurityManagerTeams(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]string, bool) {
 	//nolint:staticcheck // SA1019: deprecated but replacement requires role ID lookup
 	teams, resp, err := client.Organizations.ListSecurityManagerTeams(ctx, org)
-	if handleAPIError(resp, err, "security_manager_teams", meta) {
+	if handleAPIError(resp, err, "org_security_manager_teams", meta) {
 		return nil, false
 	}
 
@@ -154,7 +154,7 @@ func tryListOrgSecurityManagerTeams(ctx context.Context, client *github.Client, 
 // tryGetOrgActionsPermissions gets organization-wide Actions permissions.
 func tryGetOrgActionsPermissions(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) (*OrgActionsPermissions, bool) {
 	perms, resp, err := client.Actions.GetActionsPermissions(ctx, org)
-	if handleAPIError(resp, err, "actions_permissions", meta) {
+	if handleAPIError(resp, err, "org_actions_permissions", meta) {
 		return nil, false
 	}
 
@@ -175,7 +175,7 @@ func tryCountOrgWebhooks(ctx context.Context, client *github.Client, org string,
 
 	for {
 		hooks, resp, err := client.Organizations.ListHooks(ctx, org, opts)
-		if handleAPIError(resp, err, "webhooks_count", meta) {
+		if handleAPIError(resp, err, "org_webhooks_count", meta) {
 			return 0, false
 		}
 		count += len(hooks)
@@ -198,7 +198,7 @@ func tryCountOrgOutsideCollaborators(ctx context.Context, client *github.Client,
 
 	for {
 		collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, opts)
-		if handleAPIError(resp, err, "outside_collaborators_count", meta) {
+		if handleAPIError(resp, err, "org_outside_collaborators_count", meta) {
 			return 0, false
 		}
 		count += len(collaborators)
@@ -217,7 +217,7 @@ func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, 
 	collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, &github.ListOutsideCollaboratorsOptions{
 		ListOptions: github.ListOptions{PerPage: 100},
 	})
-	if handleAPIError(resp, err, "outside_collaborators", meta) {
+	if handleAPIError(resp, err, "org_outside_collaborators", meta) {
 		return nil, false
 	}
 
@@ -239,7 +239,7 @@ func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, 
 // tryListOrgPendingInvitations lists pending organization invitations.
 func tryListOrgPendingInvitations(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]PendingInvitation, bool) {
 	invitations, resp, err := client.Organizations.ListPendingOrgInvitations(ctx, org, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "pending_invitations", meta) {
+	if handleAPIError(resp, err, "org_pending_invitations", meta) {
 		return nil, false
 	}
 
@@ -271,7 +271,7 @@ func tryListOrgGitHubApps(ctx context.Context, client *github.Client, org string
 
 	for {
 		installations, resp, err := client.Organizations.ListInstallations(ctx, org, opts)
-		if handleAPIError(resp, err, "github_apps", meta) {
+		if handleAPIError(resp, err, "org_github_apps", meta) {
 			return nil, false
 		}
 

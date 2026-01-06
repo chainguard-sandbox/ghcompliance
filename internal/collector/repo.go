@@ -220,7 +220,7 @@ func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *gith
 	}
 
 	resp, err := client.Do(ctx, req, &result)
-	if handleAPIError(resp, err, "private_vulnerability_reporting", meta) {
+	if handleAPIError(resp, err, "repo_private_vulnerability_reporting", meta) {
 		return false, false
 	}
 
@@ -233,7 +233,7 @@ func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo 
 	rulesets, resp, err := client.Repositories.GetAllRulesets(ctx, org, repo, &github.RepositoryListRulesetsOptions{
 		IncludesParents: &includesParents,
 	})
-	if handleAPIError(resp, err, "rulesets", meta) {
+	if handleAPIError(resp, err, "repo_rulesets", meta) {
 		return nil, false
 	}
 
@@ -252,7 +252,7 @@ func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo 
 // tryCheckRepoBranchProtection checks legacy branch protection for the default branch.
 func tryCheckRepoBranchProtection(ctx context.Context, client *github.Client, org, repo, branch string, meta *CollectionMetadata) (*BranchProtection, bool) {
 	protection, resp, err := client.Repositories.GetBranchProtection(ctx, org, repo, branch)
-	if handleAPIError(resp, err, "branch_protection", meta) {
+	if handleAPIError(resp, err, "repo_branch_protection", meta) {
 		return nil, false
 	}
 
@@ -313,7 +313,7 @@ func tryCheckRepoCodeowners(ctx context.Context, client *github.Client, org, rep
 		}
 		// Only add warning for permission denied (403), not 404 (file not found)
 		if resp != nil && resp.StatusCode == 403 {
-			addWarning(meta, "PERMISSION_DENIED", "has_codeowners",
+			addWarning(meta, "PERMISSION_DENIED", "repo_has_codeowners",
 				"HTTP 403: insufficient permissions to check for CODEOWNERS")
 			return false, false
 		}
@@ -325,7 +325,7 @@ func tryCheckRepoCodeowners(ctx context.Context, client *github.Client, org, rep
 // tryGetRepoWorkflowPermissions gets default workflow permissions.
 func tryGetRepoWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*WorkflowPermissions, bool) {
 	perms, resp, err := client.Repositories.GetDefaultWorkflowPermissions(ctx, org, repo)
-	if handleAPIError(resp, err, "default_workflow_permissions", meta) {
+	if handleAPIError(resp, err, "repo_default_workflow_permissions", meta) {
 		return nil, false
 	}
 
@@ -338,7 +338,7 @@ func tryGetRepoWorkflowPermissions(ctx context.Context, client *github.Client, o
 // tryGetRepoActionsPermissions gets Actions permissions.
 func tryGetRepoActionsPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ActionsPermissions, bool) {
 	perms, resp, err := client.Repositories.GetActionsPermissions(ctx, org, repo)
-	if handleAPIError(resp, err, "actions_permissions", meta) {
+	if handleAPIError(resp, err, "repo_actions_permissions", meta) {
 		return nil, false
 	}
 
@@ -355,7 +355,7 @@ func tryGetRepoActionsPermissions(ctx context.Context, client *github.Client, or
 // tryGetRepoForkPRWorkflowPermissions gets fork PR workflow permissions.
 func tryGetRepoForkPRWorkflowPermissions(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*ForkPRWorkflowPermissions, bool) {
 	perms, resp, err := client.Repositories.GetPrivateRepoForkPRWorkflowSettings(ctx, org, repo)
-	if handleAPIError(resp, err, "fork_pr_workflow_permissions", meta) {
+	if handleAPIError(resp, err, "repo_fork_pr_workflow_permissions", meta) {
 		return nil, false
 	}
 
@@ -378,7 +378,7 @@ func tryCountRepoDeployKeys(ctx context.Context, client *github.Client, org, rep
 
 	for {
 		keys, resp, err := client.Repositories.ListKeys(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "deploy_keys_count", meta) {
+		if handleAPIError(resp, err, "repo_deploy_keys_count", meta) {
 			return 0, false
 		}
 		count += len(keys)
@@ -402,7 +402,7 @@ func tryCountRepoOutsideCollaborators(ctx context.Context, client *github.Client
 
 	for {
 		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "outside_collaborators_count", meta) {
+		if handleAPIError(resp, err, "repo_outside_collaborators_count", meta) {
 			return 0, false
 		}
 		count += len(collaborators)
@@ -426,7 +426,7 @@ func tryListRepoOutsideCollaborators(ctx context.Context, client *github.Client,
 
 	for {
 		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "outside_collaborators", meta) {
+		if handleAPIError(resp, err, "repo_outside_collaborators", meta) {
 			return nil, false
 		}
 
@@ -454,7 +454,7 @@ func tryListRepoPendingInvitations(ctx context.Context, client *github.Client, o
 
 	for {
 		invitations, resp, err := client.Repositories.ListInvitations(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "pending_invitations", meta) {
+		if handleAPIError(resp, err, "repo_pending_invitations", meta) {
 			return nil, false
 		}
 
@@ -492,7 +492,7 @@ func tryCountRepoDirectCollaborators(ctx context.Context, client *github.Client,
 
 	for {
 		collaborators, resp, err := client.Repositories.ListCollaborators(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "direct_collaborators_count", meta) {
+		if handleAPIError(resp, err, "repo_direct_collaborators_count", meta) {
 			return 0, false
 		}
 		count += len(collaborators)
@@ -513,7 +513,7 @@ func tryListRepoTeamPermissions(ctx context.Context, client *github.Client, org,
 
 	for {
 		teams, resp, err := client.Repositories.ListTeams(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "team_permissions", meta) {
+		if handleAPIError(resp, err, "repo_team_permissions", meta) {
 			return nil, false
 		}
 
@@ -543,7 +543,7 @@ func tryCountRepoSecretScanningAlerts(ctx context.Context, client *github.Client
 
 	for {
 		alerts, resp, err := client.SecretScanning.ListAlertsForRepo(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "secret_scanning_alerts", meta) {
+		if handleAPIError(resp, err, "repo_secret_scanning_alerts", meta) {
 			return nil, false
 		}
 		count += len(alerts)
@@ -569,7 +569,7 @@ func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, or
 
 	for {
 		alerts, resp, err := client.Dependabot.ListRepoAlerts(ctx, org, repo, opts)
-		if handleAPIError(resp, err, "dependabot_alerts", meta) {
+		if handleAPIError(resp, err, "repo_dependabot_alerts", meta) {
 			return nil, false
 		}
 
