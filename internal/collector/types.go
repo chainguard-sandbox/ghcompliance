@@ -56,12 +56,13 @@ type OrgControls struct {
 	SecurityManagerTeams                           []string `json:"security_manager_teams,omitempty"`
 
 	// Org-level additional data (requires separate API calls)
-	ActionsPermissions        *OrgActionsPermissions `json:"actions_permissions,omitempty"`
-	WebhooksCount             *int                   `json:"webhooks_count,omitempty"`
-	OutsideCollaboratorsCount *int                   `json:"outside_collaborators_count,omitempty"`
-	OutsideCollaborators      []ExternalCollaborator `json:"outside_collaborators,omitempty"`
-	PendingInvitations        []PendingInvitation    `json:"pending_invitations,omitempty"`
-	GitHubApps                []string               `json:"github_apps,omitempty"`
+	ActionsPermissions         *OrgActionsPermissions      `json:"actions_permissions,omitempty"`
+	WebhooksCount              *int                        `json:"webhooks_count,omitempty"`
+	OutsideCollaboratorsCount  *int                        `json:"outside_collaborators_count,omitempty"`
+	OutsideCollaborators       []ExternalCollaborator      `json:"outside_collaborators,omitempty"`
+	PendingInvitations         []PendingInvitation         `json:"pending_invitations,omitempty"`
+	GitHubApps                 []string                    `json:"github_apps,omitempty"`
+	CodeSecurityConfigurations []CodeSecurityConfiguration `json:"code_security_configurations,omitempty"`
 }
 
 // OrgActionsPermissions represents organization-wide GitHub Actions permissions.
@@ -81,13 +82,14 @@ type RepoControls struct {
 	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
 
 	// Security features
-	SecretScanning                *bool `json:"secret_scanning,omitempty"`
-	PushProtection                *bool `json:"push_protection,omitempty"`
-	SecretScanningValidityChecks  *bool `json:"secret_scanning_validity_checks,omitempty"`
-	DependabotAlertsEnabled       *bool `json:"dependabot_alerts_enabled,omitempty"`
-	AdvancedSecurity              *bool `json:"advanced_security,omitempty"`
-	WebCommitSignoffRequired      *bool `json:"web_commit_signoff_required,omitempty"`
-	PrivateVulnerabilityReporting *bool `json:"private_vulnerability_reporting,omitempty"`
+	SecretScanning                *bool   `json:"secret_scanning,omitempty"`
+	PushProtection                *bool   `json:"push_protection,omitempty"`
+	SecretScanningValidityChecks  *bool   `json:"secret_scanning_validity_checks,omitempty"`
+	DependabotAlertsEnabled       *bool   `json:"dependabot_alerts_enabled,omitempty"`
+	AdvancedSecurity              *bool   `json:"advanced_security,omitempty"`
+	WebCommitSignoffRequired      *bool   `json:"web_commit_signoff_required,omitempty"`
+	PrivateVulnerabilityReporting *bool   `json:"private_vulnerability_reporting,omitempty"`
+	CodeSecurityConfiguration     *string `json:"code_security_configuration,omitempty"`
 
 	// Access control
 	DeployKeysCount           *int                   `json:"deploy_keys_count,omitempty"`
@@ -223,4 +225,18 @@ type PendingInvitation struct {
 	Role      string `json:"role"`
 	CreatedAt string `json:"created_at"`
 	Inviter   string `json:"inviter,omitempty"`
+}
+
+// CodeSecurityConfiguration represents a GitHub code security configuration.
+type CodeSecurityConfiguration struct {
+	Name                          string  `json:"name"`
+	Description                   string  `json:"description,omitempty"`
+	TargetType                    string  `json:"target_type"`               // all, none, selected
+	SecretScanning                *string `json:"secret_scanning,omitempty"` // enabled, disabled, not_set
+	SecretScanningPushProtection  *string `json:"secret_scanning_push_protection,omitempty"`
+	DependabotAlerts              *string `json:"dependabot_alerts,omitempty"`
+	DependabotSecurityUpdates     *string `json:"dependabot_security_updates,omitempty"`
+	CodeScanningDefaultSetup      *string `json:"code_scanning_default_setup,omitempty"`
+	PrivateVulnerabilityReporting *string `json:"private_vulnerability_reporting,omitempty"`
+	EnforcementStatus             string  `json:"enforcement_status"` // active, enforced, disabled
 }

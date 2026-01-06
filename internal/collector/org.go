@@ -127,6 +127,11 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.GitHubApps = apps
 	}
 
+	// Code security configurations
+	if configs, ok := tryListOrgCodeSecurityConfigurations(ctx, client, org, controls.CollectionMeta); ok {
+		controls.CodeSecurityConfigurations = configs
+	}
+
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 	// TODO: Track fields_collected, fields_attempted, api_calls_made
@@ -308,4 +313,59 @@ func tryListOrgGitHubApps(ctx context.Context, client *github.Client, org string
 	}
 
 	return apps, true
+}
+
+// tryListOrgCodeSecurityConfigurations lists code security configurations.
+func tryListOrgCodeSecurityConfigurations(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]CodeSecurityConfiguration, bool) {
+	perPage := 100
+	opts := &github.ListOrgCodeSecurityConfigurationOptions{
+		PerPage: &perPage,
+	}
+
+	var result []CodeSecurityConfiguration
+
+	for {
+		configs, resp, err := client.Organizations.ListCodeSecurityConfigurations(ctx, org, opts)
+		if handleAPIError(resp, err, "org_code_security_configurations", meta) {
+			return nil, false
+		}
+
+		for _, cfg := range configs {
+			config := CodeSecurityConfiguration{
+				Name:              cfg.Name,
+				Description:       cfg.Description,
+				TargetType:        cfg.GetTargetType(),
+				EnforcementStatus: cfg.GetEnforcement(),
+			}
+
+			// Security features
+			if cfg.SecretScanning != nil {
+				config.SecretScanning = cfg.SecretScanning
+			}
+			if cfg.SecretScanningPushProtection != nil {
+				config.SecretScanningPushProtection = cfg.SecretScanningPushProtection
+			}
+			if cfg.DependabotAlerts != nil {
+				config.DependabotAlerts = cfg.DependabotAlerts
+			}
+			if cfg.DependabotSecurityUpdates != nil {
+				config.DependabotSecurityUpdates = cfg.DependabotSecurityUpdates
+			}
+			if cfg.CodeScanningDefaultSetup != nil {
+				config.CodeScanningDefaultSetup = cfg.CodeScanningDefaultSetup
+			}
+			if cfg.PrivateVulnerabilityReporting != nil {
+				config.PrivateVulnerabilityReporting = cfg.PrivateVulnerabilityReporting
+			}
+
+			result = append(result, config)
+		}
+
+		if resp == nil || resp.After == "" {
+			break
+		}
+		opts.After = &resp.After
+	}
+
+	return result, true
 }

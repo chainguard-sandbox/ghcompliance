@@ -120,6 +120,11 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 		}
 	}
 
+	// Code security configuration
+	if configName, ok := tryGetRepoCodeSecurityConfiguration(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.CodeSecurityConfiguration = &configName
+	}
+
 	// Repository rulesets
 	if rulesets, ok := tryListRepoRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.Rulesets = rulesets
@@ -230,6 +235,20 @@ func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *gith
 	}
 
 	return result.Enabled, true
+}
+
+// tryGetRepoCodeSecurityConfiguration gets the code security configuration applied to the repository.
+func tryGetRepoCodeSecurityConfiguration(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (string, bool) {
+	cfg, resp, err := client.Organizations.GetCodeSecurityConfigurationForRepository(ctx, org, repo)
+	if handleAPIError(resp, err, "repo_code_security_configuration", meta) {
+		return "", false
+	}
+
+	if cfg == nil || cfg.Configuration == nil {
+		return "", false
+	}
+
+	return cfg.Configuration.Name, true
 }
 
 // tryListRepoRulesets lists all rulesets that apply to the repository.
