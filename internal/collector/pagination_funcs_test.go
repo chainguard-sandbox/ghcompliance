@@ -792,6 +792,349 @@ type secretScanningAlertsResponse struct {
 	Error      string
 }
 
+// TestTryListRepoTeamPermissions tests listing team permissions.
+func TestTryListRepoTeamPermissions(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []teamsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no teams",
+			responses: []teamsResponse{
+				{Teams: []*github.Team{}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "single page with teams",
+			responses: []teamsResponse{
+				{
+					Teams: []*github.Team{
+						{Name: github.Ptr("Engineering"), Permission: github.Ptr("admin")},
+						{Name: github.Ptr("Security"), Permission: github.Ptr("write")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages",
+			responses: []teamsResponse{
+				{
+					Teams: []*github.Team{
+						{Name: github.Ptr("Team1"), Permission: github.Ptr("read")},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Teams: []*github.Team{
+						{Name: github.Ptr("Team2"), Permission: github.Ptr("write")},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []teamsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/repos/test/test/teams?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Teams)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListRepoTeamPermissions(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// TestTryListRepoEnvironments tests listing deployment environments with complex protection details.
+func TestTryListRepoEnvironments(t *testing.T) {
+	tests := []struct {
+		name         string
+		responses    []environmentsResponse
+		wantCount    int
+		wantOK       bool
+		wantWarnings int
+	}{
+		{
+			name: "no environments",
+			responses: []environmentsResponse{
+				{Environments: &github.EnvResponse{Environments: []*github.Environment{}}, StatusCode: 200},
+			},
+			wantCount:    0,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with required reviewers",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name:      github.Ptr("production"),
+								WaitTimer: github.Ptr(30),
+								ProtectionRules: []*github.ProtectionRule{
+									{
+										Type: github.Ptr("required_reviewers"),
+										Reviewers: []*github.RequiredReviewer{
+											{Type: github.Ptr("User")},
+											{Type: github.Ptr("User")},
+										},
+									},
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with prevent_self_review",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name: github.Ptr("staging"),
+								ProtectionRules: []*github.ProtectionRule{
+									{
+										Type:              github.Ptr("required_reviewers"),
+										PreventSelfReview: github.Ptr(true),
+										Reviewers:         []*github.RequiredReviewer{{Type: github.Ptr("User")}},
+									},
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with protected_branches policy",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name: github.Ptr("prod"),
+								DeploymentBranchPolicy: &github.BranchPolicy{
+									ProtectedBranches: github.Ptr(true),
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with custom branch policy",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name: github.Ptr("dev"),
+								DeploymentBranchPolicy: &github.BranchPolicy{
+									CustomBranchPolicies: github.Ptr(true),
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with all branches policy",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name: github.Ptr("test"),
+								DeploymentBranchPolicy: &github.BranchPolicy{
+									ProtectedBranches:    github.Ptr(false),
+									CustomBranchPolicies: github.Ptr(false),
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "multiple pages",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{Name: github.Ptr("env1")},
+						},
+					},
+					StatusCode: 200,
+					NextPage:   2,
+				},
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{Name: github.Ptr("env2")},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    2,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "permission denied",
+			responses: []environmentsResponse{
+				{StatusCode: 403, Error: "forbidden"},
+			},
+			wantCount:    0,
+			wantOK:       false,
+			wantWarnings: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			currentPage := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if currentPage >= len(tt.responses) {
+					w.WriteHeader(500)
+					return
+				}
+
+				resp := tt.responses[currentPage]
+				currentPage++
+
+				if resp.Error != "" {
+					w.WriteHeader(resp.StatusCode)
+					_ = json.NewEncoder(w).Encode(map[string]string{"message": resp.Error})
+					return
+				}
+
+				if resp.NextPage > 0 {
+					w.Header().Set("Link", fmt.Sprintf(`<http://api.github.com/repos/test/test/environments?page=%d>; rel="next"`, resp.NextPage))
+				}
+
+				w.WriteHeader(resp.StatusCode)
+				_ = json.NewEncoder(w).Encode(resp.Environments)
+			}))
+			defer server.Close()
+
+			client := github.NewClient(nil)
+			client.BaseURL, _ = url.Parse(server.URL + "/")
+
+			meta := &CollectionMetadata{Warnings: []CollectionWarning{}}
+			result, ok := tryListRepoEnvironments(context.Background(), client, "test", "test", meta)
+
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if len(result) != tt.wantCount {
+				t.Errorf("result count = %d, want %d", len(result), tt.wantCount)
+			}
+			if len(meta.Warnings) != tt.wantWarnings {
+				t.Errorf("warnings count = %d, want %d", len(meta.Warnings), tt.wantWarnings)
+			}
+		})
+	}
+}
+
+// Additional helper types for new tests
+type teamsResponse struct {
+	Teams      []*github.Team
+	StatusCode int
+	NextPage   int
+	Error      string
+}
+
+type environmentsResponse struct {
+	Environments *github.EnvResponse
+	StatusCode   int
+	NextPage     int
+	Error        string
+}
+
 // Helper function to parse time strings for tests
 func mustParseTime(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
