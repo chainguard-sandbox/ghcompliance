@@ -821,7 +821,7 @@ func tryListRepoEnvironments(ctx context.Context, client *github.Client, org, re
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true

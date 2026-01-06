@@ -409,7 +409,7 @@ func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, or
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
