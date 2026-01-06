@@ -59,6 +59,8 @@ type OrgControls struct {
 	ActionsPermissions        *OrgActionsPermissions `json:"actions_permissions,omitempty"`
 	WebhooksCount             *int                   `json:"webhooks_count,omitempty"`
 	OutsideCollaboratorsCount *int                   `json:"outside_collaborators_count,omitempty"`
+	OutsideCollaborators      []ExternalCollaborator `json:"outside_collaborators,omitempty"`
+	PendingInvitations        []PendingInvitation    `json:"pending_invitations,omitempty"`
 	GitHubApps                []string               `json:"github_apps,omitempty"`
 }
 
@@ -88,11 +90,13 @@ type RepoControls struct {
 	PrivateVulnerabilityReporting *bool `json:"private_vulnerability_reporting,omitempty"`
 
 	// Access control
-	DeployKeysCount           *int             `json:"deploy_keys_count,omitempty"`
-	OutsideCollaboratorsCount *int             `json:"outside_collaborators_count,omitempty"`
-	DirectCollaboratorsCount  *int             `json:"direct_collaborators_count,omitempty"`
-	TeamPermissions           []TeamPermission `json:"team_permissions,omitempty"`
-	HasCodeowners             *bool            `json:"has_codeowners,omitempty"`
+	DeployKeysCount           *int                   `json:"deploy_keys_count,omitempty"`
+	OutsideCollaboratorsCount *int                   `json:"outside_collaborators_count,omitempty"`
+	OutsideCollaborators      []ExternalCollaborator `json:"outside_collaborators,omitempty"`
+	PendingInvitations        []PendingInvitation    `json:"pending_invitations,omitempty"`
+	DirectCollaboratorsCount  *int                   `json:"direct_collaborators_count,omitempty"`
+	TeamPermissions           []TeamPermission       `json:"team_permissions,omitempty"`
+	HasCodeowners             *bool                  `json:"has_codeowners,omitempty"`
 
 	// GitHub Actions security
 	DefaultWorkflowPermissions *WorkflowPermissions       `json:"default_workflow_permissions,omitempty"`
@@ -185,4 +189,21 @@ type DependabotAlertSeverity struct {
 	High     *int `json:"high,omitempty"`
 	Medium   *int `json:"medium,omitempty"`
 	Low      *int `json:"low,omitempty"`
+}
+
+// ExternalCollaborator represents an outside collaborator on a repo or org.
+// Permission is only populated at repo level (org-level collaborators have per-repo permissions).
+type ExternalCollaborator struct {
+	Login            string `json:"login"`
+	Permission       string `json:"permission,omitempty"`
+	TwoFactorEnabled *bool  `json:"two_factor_enabled,omitempty"`
+}
+
+// PendingInvitation represents a pending invitation to a repo or org.
+type PendingInvitation struct {
+	Login     string `json:"login,omitempty"`
+	Email     string `json:"email,omitempty"`
+	Role      string `json:"role"`
+	CreatedAt string `json:"created_at"`
+	Inviter   string `json:"inviter,omitempty"`
 }

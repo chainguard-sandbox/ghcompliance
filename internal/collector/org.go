@@ -92,7 +92,7 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 	controls.SecretScanningValidityChecksEnabled = orgData.SecretScanningValidityChecksEnabled
 
 	// Security manager teams (requires org admin)
-	if teams, ok := tryListSecurityManagerTeams(ctx, client, org, controls.CollectionMeta); ok {
+	if teams, ok := tryListOrgSecurityManagerTeams(ctx, client, org, controls.CollectionMeta); ok {
 		controls.SecurityManagerTeams = teams
 	}
 
@@ -106,13 +106,24 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.WebhooksCount = &count
 	}
 
-	// Outside collaborators count
+	// Outside collaborators count - explicit API call ensures count accuracy even if
+	// list collection fails or is truncated due to permissions or rate limiting
 	if count, ok := tryCountOrgOutsideCollaborators(ctx, client, org, controls.CollectionMeta); ok {
 		controls.OutsideCollaboratorsCount = &count
 	}
 
+	// Outside collaborators (list with details)
+	if collaborators, ok := tryListOrgOutsideCollaborators(ctx, client, org, controls.CollectionMeta); ok {
+		controls.OutsideCollaborators = collaborators
+	}
+
+	// Pending invitations
+	if invitations, ok := tryListOrgPendingInvitations(ctx, client, org, controls.CollectionMeta); ok {
+		controls.PendingInvitations = invitations
+	}
+
 	// GitHub Apps
-	if apps, ok := tryListGitHubApps(ctx, client, org, controls.CollectionMeta); ok {
+	if apps, ok := tryListOrgGitHubApps(ctx, client, org, controls.CollectionMeta); ok {
 		controls.GitHubApps = apps
 	}
 
@@ -123,12 +134,12 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 	return controls, nil
 }
 
-// tryListSecurityManagerTeams lists security manager teams.
+// tryListOrgSecurityManagerTeams lists security manager teams.
 // Returns (teams, true) on success, (nil, false) on permission denied.
-func tryListSecurityManagerTeams(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]string, bool) {
+func tryListOrgSecurityManagerTeams(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]string, bool) {
 	//nolint:staticcheck // SA1019: deprecated but replacement requires role ID lookup
 	teams, resp, err := client.Organizations.ListSecurityManagerTeams(ctx, org)
-	if handleAPIError(resp, err, "security_manager_teams", meta) {
+	if handleAPIError(resp, err, "org_security_manager_teams", meta) {
 		return nil, false
 	}
 
@@ -143,7 +154,7 @@ func tryListSecurityManagerTeams(ctx context.Context, client *github.Client, org
 // tryGetOrgActionsPermissions gets organization-wide Actions permissions.
 func tryGetOrgActionsPermissions(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) (*OrgActionsPermissions, bool) {
 	perms, resp, err := client.Actions.GetActionsPermissions(ctx, org)
-	if handleAPIError(resp, err, "actions_permissions", meta) {
+	if handleAPIError(resp, err, "org_actions_permissions", meta) {
 		return nil, false
 	}
 
@@ -159,42 +170,141 @@ func tryGetOrgActionsPermissions(ctx context.Context, client *github.Client, org
 
 // tryCountOrgWebhooks counts organization webhooks.
 func tryCountOrgWebhooks(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) (int, bool) {
-	hooks, resp, err := client.Organizations.ListHooks(ctx, org, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "webhooks_count", meta) {
-		return 0, false
+	var count int
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		hooks, resp, err := client.Organizations.ListHooks(ctx, org, opts)
+		if handleAPIError(resp, err, "org_webhooks_count", meta) {
+			return 0, false
+		}
+		count += len(hooks)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
-	return len(hooks), true
+	return count, true
 }
 
 // tryCountOrgOutsideCollaborators counts outside collaborators.
 func tryCountOrgOutsideCollaborators(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) (int, bool) {
-	collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, &github.ListOutsideCollaboratorsOptions{
+	var count int
+	opts := &github.ListOutsideCollaboratorsOptions{
 		ListOptions: github.ListOptions{PerPage: 100},
-	})
-	if handleAPIError(resp, err, "outside_collaborators_count", meta) {
-		return 0, false
 	}
 
-	return len(collaborators), true
+	for {
+		collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, opts)
+		if handleAPIError(resp, err, "org_outside_collaborators_count", meta) {
+			return 0, false
+		}
+		count += len(collaborators)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
+	}
+
+	return count, true
 }
 
-// tryListGitHubApps lists installed GitHub Apps.
-func tryListGitHubApps(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]string, bool) {
-	installations, resp, err := client.Organizations.ListInstallations(ctx, org, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "github_apps", meta) {
-		return nil, false
+// tryListOrgOutsideCollaborators lists outside collaborators with details.
+func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]ExternalCollaborator, bool) {
+	var result []ExternalCollaborator
+	opts := &github.ListOutsideCollaboratorsOptions{
+		ListOptions: github.ListOptions{PerPage: 100},
 	}
 
-	if installations == nil || installations.Installations == nil {
-		return nil, false
-	}
-
-	apps := make([]string, 0, len(installations.Installations))
-	for _, install := range installations.Installations {
-		if install.AppSlug != nil {
-			apps = append(apps, *install.AppSlug)
+	for {
+		collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, opts)
+		if handleAPIError(resp, err, "org_outside_collaborators", meta) {
+			return nil, false
 		}
+
+		for _, c := range collaborators {
+			ec := ExternalCollaborator{
+				Login:      c.GetLogin(),
+				Permission: c.GetRoleName(),
+			}
+			if c.TwoFactorAuthentication != nil {
+				ec.TwoFactorEnabled = c.TwoFactorAuthentication
+			}
+			result = append(result, ec)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
+	}
+
+	return result, true
+}
+
+// tryListOrgPendingInvitations lists pending organization invitations.
+func tryListOrgPendingInvitations(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]PendingInvitation, bool) {
+	var result []PendingInvitation
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		invitations, resp, err := client.Organizations.ListPendingOrgInvitations(ctx, org, opts)
+		if handleAPIError(resp, err, "org_pending_invitations", meta) {
+			return nil, false
+		}
+
+		for _, inv := range invitations {
+			pi := PendingInvitation{
+				Role:      inv.GetRole(),
+				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
+			}
+			if inv.Login != nil {
+				pi.Login = *inv.Login
+			}
+			if inv.Email != nil {
+				pi.Email = *inv.Email
+			}
+			if inv.Inviter != nil {
+				pi.Inviter = inv.Inviter.GetLogin()
+			}
+			result = append(result, pi)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
+	}
+
+	return result, true
+}
+
+// tryListOrgGitHubApps lists installed GitHub Apps.
+func tryListOrgGitHubApps(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]string, bool) {
+	var apps []string
+	opts := &github.ListOptions{PerPage: 100}
+
+	for {
+		installations, resp, err := client.Organizations.ListInstallations(ctx, org, opts)
+		if handleAPIError(resp, err, "org_github_apps", meta) {
+			return nil, false
+		}
+
+		if installations != nil && installations.Installations != nil {
+			for _, install := range installations.Installations {
+				if install.AppSlug != nil {
+					apps = append(apps, *install.AppSlug)
+				}
+			}
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return apps, true
