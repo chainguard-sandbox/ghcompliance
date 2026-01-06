@@ -204,6 +204,11 @@ func collectAlerts(ctx context.Context, client *github.Client, org, repo string,
 	if alerts, ok := tryCountRepoDependabotAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DependabotAlerts = alerts
 	}
+
+	// Code scanning alerts
+	if alerts, ok := tryCountRepoCodeScanningAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.CodeScanningAlerts = alerts
+	}
 }
 
 // tryCheckRepoPrivateVulnerabilityReporting checks if private vulnerability reporting is enabled.
@@ -624,6 +629,85 @@ func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, or
 	}
 
 	if critical > 0 || high > 0 || medium > 0 || low > 0 {
+		result.Severity = severity
+	}
+
+	return result, true
+}
+
+// tryCountRepoCodeScanningAlerts counts open code scanning alerts with severity breakdown.
+func tryCountRepoCodeScanningAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*CodeScanningAlertCount, bool) {
+	opts := &github.AlertListOptions{
+		State:       "open",
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	// Count by severity
+	var total, critical, high, medium, low, warning, note int
+
+	for {
+		alerts, resp, err := client.CodeScanning.ListAlertsForRepo(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "repo_code_scanning_alerts", meta) {
+			return nil, false
+		}
+
+		total += len(alerts)
+		for _, alert := range alerts {
+			// Count by security severity level (critical/high/medium/low)
+			if alert.Rule != nil && alert.Rule.SecuritySeverityLevel != nil {
+				switch *alert.Rule.SecuritySeverityLevel {
+				case "critical":
+					critical++
+				case "high":
+					high++
+				case "medium":
+					medium++
+				case "low":
+					low++
+				}
+			}
+			// Also track rule severity (warning/note/error)
+			if alert.Rule != nil && alert.Rule.Severity != nil {
+				switch *alert.Rule.Severity {
+				case "warning":
+					warning++
+				case "note":
+					note++
+				}
+			}
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.ListOptions.Page = resp.NextPage
+	}
+
+	severity := &CodeScanningAlertSeverity{}
+	if critical > 0 {
+		severity.Critical = &critical
+	}
+	if high > 0 {
+		severity.High = &high
+	}
+	if medium > 0 {
+		severity.Medium = &medium
+	}
+	if low > 0 {
+		severity.Low = &low
+	}
+	if warning > 0 {
+		severity.Warning = &warning
+	}
+	if note > 0 {
+		severity.Note = &note
+	}
+
+	result := &CodeScanningAlertCount{
+		Open: total,
+	}
+
+	if critical > 0 || high > 0 || medium > 0 || low > 0 || warning > 0 || note > 0 {
 		result.Severity = severity
 	}
 

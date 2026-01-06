@@ -118,8 +118,9 @@ type RepoControls struct {
 	DefaultBranch string `json:"default_branch"`
 
 	// Security alerts
-	SecretScanningAlerts *AlertCount           `json:"secret_scanning_alerts,omitempty"`
-	DependabotAlerts     *DependabotAlertCount `json:"dependabot_alerts,omitempty"`
+	SecretScanningAlerts *AlertCount             `json:"secret_scanning_alerts,omitempty"`
+	DependabotAlerts     *DependabotAlertCount   `json:"dependabot_alerts,omitempty"`
+	CodeScanningAlerts   *CodeScanningAlertCount `json:"code_scanning_alerts,omitempty"`
 }
 
 // WorkflowPermissions represents default workflow permissions.
@@ -189,6 +190,22 @@ type DependabotAlertSeverity struct {
 	High     *int `json:"high,omitempty"`
 	Medium   *int `json:"medium,omitempty"`
 	Low      *int `json:"low,omitempty"`
+}
+
+// CodeScanningAlertCount represents code scanning alert counts by severity.
+type CodeScanningAlertCount struct {
+	Open     int                        `json:"open"`
+	Severity *CodeScanningAlertSeverity `json:"severity,omitempty"`
+}
+
+// CodeScanningAlertSeverity represents counts by security severity level.
+type CodeScanningAlertSeverity struct {
+	Critical *int `json:"critical,omitempty"`
+	High     *int `json:"high,omitempty"`
+	Medium   *int `json:"medium,omitempty"`
+	Low      *int `json:"low,omitempty"`
+	Warning  *int `json:"warning,omitempty"`
+	Note     *int `json:"note,omitempty"`
 }
 
 // ExternalCollaborator represents an outside collaborator on a repo or org.
