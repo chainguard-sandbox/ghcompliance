@@ -154,3 +154,97 @@ func TestScanOrg(t *testing.T) {
 		})
 	}
 }
+
+// TestScanOrgErrors tests error handling paths in ScanOrg.
+func TestScanOrgErrors(t *testing.T) {
+	tests := []struct {
+		name          string
+		failOrgGet    bool
+		failRepoList  bool
+		failRateLimit bool
+		wantError     bool
+	}{
+		{
+			name:       "CollectOrg error returns error",
+			failOrgGet: true,
+			wantError:  true,
+		},
+		{
+			name:         "ListByOrg error returns error",
+			failRepoList: true,
+			wantError:    true,
+		},
+		{
+			name:          "CheckQuota error returns error",
+			failRateLimit: true,
+			wantError:     true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/orgs/test":
+					if tt.failOrgGet {
+						w.WriteHeader(500)
+						_ = json.NewEncoder(w).Encode(map[string]string{"message": "internal error"})
+						return
+					}
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(&github.Organization{
+						Login: github.Ptr("test"),
+					})
+				case "/orgs/test/repos":
+					if tt.failRepoList {
+						w.WriteHeader(500)
+						_ = json.NewEncoder(w).Encode(map[string]string{"message": "internal error"})
+						return
+					}
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode([]*github.Repository{
+						{Name: github.Ptr("repo1")},
+					})
+				case "/rate_limit":
+					if tt.failRateLimit {
+						w.WriteHeader(403)
+						_ = json.NewEncoder(w).Encode(map[string]string{"message": "forbidden"})
+						return
+					}
+					rateData := map[string]any{
+						"resources": map[string]any{
+							"core": map[string]any{
+								"limit":     5000,
+								"remaining": 1, // Low quota to trigger error
+								"reset":     time.Now().Add(1 * time.Hour).Unix(),
+							},
+						},
+					}
+					_ = json.NewEncoder(w).Encode(rateData)
+				default:
+					w.WriteHeader(200)
+					_ = json.NewEncoder(w).Encode(map[string]any{})
+				}
+			}))
+			defer server.Close()
+
+			logger := clog.DefaultLogger()
+			client := ghclient.NewClient("test-token", logger)
+			baseURL, _ := url.Parse(server.URL + "/")
+			client.BaseURL = baseURL
+
+			result, err := ScanOrg(context.Background(), client, "test", logger)
+
+			if tt.wantError {
+				if err == nil {
+					t.Error("Expected error, got nil")
+				}
+				// Error cases may return nil or partial result - just verify error occurred
+			} else {
+				if err != nil {
+					t.Errorf("Expected no error, got %v", err)
+				}
+			}
+		})
+	}
+}
