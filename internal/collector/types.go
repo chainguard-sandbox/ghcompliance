@@ -160,11 +160,21 @@ type TeamPermission struct {
 	Permission string `json:"permission"`
 }
 
-// Ruleset represents a repository or organization ruleset.
+// Ruleset represents a repository or organization ruleset with detailed rules.
 type Ruleset struct {
-	Name        string `json:"name"`
-	Enforcement string `json:"enforcement"`
-	Source      string `json:"source"` // "Organization" or "Repository"
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Enforcement string   `json:"enforcement"`          // active, disabled, evaluate
+	Target      string   `json:"target"`               // branch, tag, push
+	Source      string   `json:"source"`               // Organization or Repository
+	RuleTypes   []string `json:"rule_types,omitempty"` // creation, update, deletion, required_linear_history, etc.
+
+	// Rule details (populated based on rule types)
+	BranchNamePatterns           []string `json:"branch_name_patterns,omitempty"`
+	TagNamePatterns              []string `json:"tag_name_patterns,omitempty"`
+	RequiredApprovingReviewCount *int     `json:"required_approving_review_count,omitempty"`
+	RequiredStatusChecks         []string `json:"required_status_checks,omitempty"`
+	RequiredWorkflows            []string `json:"required_workflows,omitempty"`
 }
 
 // BranchProtection represents legacy branch protection rules.

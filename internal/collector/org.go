@@ -375,7 +375,7 @@ func tryListOrgCodeSecurityConfigurations(ctx context.Context, client *github.Cl
 	return result, true
 }
 
-// tryListOrgRepositoryRulesets lists organization-wide repository rulesets.
+// tryListOrgRepositoryRulesets lists organization-wide repository rulesets with detailed rules.
 func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]Ruleset, bool) {
 	var result []Ruleset
 	opts := &github.ListOptions{PerPage: 100}
@@ -387,11 +387,23 @@ func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, or
 		}
 
 		for _, rs := range rulesets {
-			result = append(result, Ruleset{
-				Name:        rs.Name,
-				Enforcement: string(rs.Enforcement),
-				Source:      "Organization",
-			})
+			// Fetch full ruleset details to get rules
+			fullRuleset, resp, err := client.Organizations.GetRepositoryRuleset(ctx, org, rs.GetID())
+			if handleAPIError(resp, err, "org_repository_ruleset_details", meta) || fullRuleset == nil {
+				// If we can't get details, include summary only
+				result = append(result, Ruleset{
+					ID:          rs.GetID(),
+					Name:        rs.Name,
+					Enforcement: string(rs.Enforcement),
+					Target:      getTarget(rs.Target),
+					Source:      "Organization",
+				})
+				continue
+			}
+
+			// Extract detailed ruleset information
+			ruleset := extractRulesetDetails(fullRuleset, "Organization")
+			result = append(result, ruleset)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -401,4 +413,128 @@ func tryListOrgRepositoryRulesets(ctx context.Context, client *github.Client, or
 	}
 
 	return result, true
+}
+
+// extractRulesetDetails extracts detailed rule information from a full ruleset.
+func extractRulesetDetails(rs *github.RepositoryRuleset, source string) Ruleset {
+	ruleset := Ruleset{
+		ID:          rs.GetID(),
+		Name:        rs.Name,
+		Enforcement: string(rs.Enforcement),
+		Target:      getTarget(rs.Target),
+		Source:      source,
+	}
+
+	if rs.Rules == nil {
+		return ruleset
+	}
+
+	var ruleTypes []string
+	var branchPatterns []string
+	var tagPatterns []string
+	var statusChecks []string
+	var workflows []string
+	var reviewCount *int
+
+	rules := rs.Rules
+
+	// Check each rule type and extract details
+	if rules.Creation != nil {
+		ruleTypes = append(ruleTypes, "creation")
+	}
+	if rules.Update != nil {
+		ruleTypes = append(ruleTypes, "update")
+	}
+	if rules.Deletion != nil {
+		ruleTypes = append(ruleTypes, "deletion")
+	}
+	if rules.RequiredLinearHistory != nil {
+		ruleTypes = append(ruleTypes, "required_linear_history")
+	}
+	if rules.RequiredSignatures != nil {
+		ruleTypes = append(ruleTypes, "required_signatures")
+	}
+	if rules.NonFastForward != nil {
+		ruleTypes = append(ruleTypes, "non_fast_forward")
+	}
+
+	// Branch name pattern
+	if rules.BranchNamePattern != nil {
+		ruleTypes = append(ruleTypes, "branch_name_pattern")
+		branchPatterns = append(branchPatterns, string(rules.BranchNamePattern.Operator))
+		if rules.BranchNamePattern.Pattern != "" {
+			branchPatterns = append(branchPatterns, rules.BranchNamePattern.Pattern)
+		}
+	}
+
+	// Tag name pattern
+	if rules.TagNamePattern != nil {
+		ruleTypes = append(ruleTypes, "tag_name_pattern")
+		tagPatterns = append(tagPatterns, string(rules.TagNamePattern.Operator))
+		if rules.TagNamePattern.Pattern != "" {
+			tagPatterns = append(tagPatterns, rules.TagNamePattern.Pattern)
+		}
+	}
+
+	// Pull request
+	if rules.PullRequest != nil {
+		ruleTypes = append(ruleTypes, "pull_request")
+		if count := rules.PullRequest.RequiredApprovingReviewCount; count > 0 {
+			reviewCount = &count
+		}
+	}
+
+	// Required status checks
+	if rules.RequiredStatusChecks != nil {
+		ruleTypes = append(ruleTypes, "required_status_checks")
+		if checks := rules.RequiredStatusChecks.RequiredStatusChecks; checks != nil {
+			for _, check := range checks {
+				if check.Context != "" {
+					statusChecks = append(statusChecks, check.Context)
+				}
+			}
+		}
+	}
+
+	// Required workflows
+	if rules.Workflows != nil {
+		ruleTypes = append(ruleTypes, "workflows")
+		if wfs := rules.Workflows.Workflows; wfs != nil {
+			for _, wf := range wfs {
+				if wf.Path != "" {
+					workflows = append(workflows, wf.Path)
+				}
+			}
+		}
+	}
+
+	// Populate collected details
+	if len(ruleTypes) > 0 {
+		ruleset.RuleTypes = ruleTypes
+	}
+	if len(branchPatterns) > 0 {
+		ruleset.BranchNamePatterns = branchPatterns
+	}
+	if len(tagPatterns) > 0 {
+		ruleset.TagNamePatterns = tagPatterns
+	}
+	if reviewCount != nil {
+		ruleset.RequiredApprovingReviewCount = reviewCount
+	}
+	if len(statusChecks) > 0 {
+		ruleset.RequiredStatusChecks = statusChecks
+	}
+	if len(workflows) > 0 {
+		ruleset.RequiredWorkflows = workflows
+	}
+
+	return ruleset
+}
+
+// getTarget safely extracts the target value.
+func getTarget(target *github.RulesetTarget) string {
+	if target == nil {
+		return ""
+	}
+	return string(*target)
 }

@@ -256,7 +256,7 @@ func tryGetRepoCodeSecurityConfiguration(ctx context.Context, client *github.Cli
 	return cfg.Configuration.Name, true
 }
 
-// tryListRepoRulesets lists all rulesets that apply to the repository.
+// tryListRepoRulesets lists all rulesets that apply to the repository with detailed rules.
 func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
 	var result []Ruleset
 	includesParents := false
@@ -272,11 +272,23 @@ func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo s
 		}
 
 		for _, rs := range rulesets {
-			result = append(result, Ruleset{
-				Name:        rs.Name,
-				Enforcement: string(rs.Enforcement),
-				Source:      rs.Source,
-			})
+			// Fetch full ruleset details to get rules
+			fullRuleset, resp, err := client.Repositories.GetRuleset(ctx, org, repo, rs.GetID(), false)
+			if handleAPIError(resp, err, "repo_ruleset_details", meta) || fullRuleset == nil {
+				// If we can't get details, include summary only
+				result = append(result, Ruleset{
+					ID:          rs.GetID(),
+					Name:        rs.Name,
+					Enforcement: string(rs.Enforcement),
+					Target:      getTarget(rs.Target),
+					Source:      rs.Source,
+				})
+				continue
+			}
+
+			// Extract detailed ruleset information
+			ruleset := extractRulesetDetails(fullRuleset, rs.Source)
+			result = append(result, ruleset)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
