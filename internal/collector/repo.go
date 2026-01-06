@@ -229,21 +229,31 @@ func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *gith
 
 // tryCheckRepoRulesets gets all rulesets that apply to the repository.
 func tryCheckRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
+	var result []Ruleset
 	includesParents := false
-	rulesets, resp, err := client.Repositories.GetAllRulesets(ctx, org, repo, &github.RepositoryListRulesetsOptions{
+	opts := &github.RepositoryListRulesetsOptions{
 		IncludesParents: &includesParents,
-	})
-	if handleAPIError(resp, err, "repo_rulesets", meta) {
-		return nil, false
+		ListOptions:     github.ListOptions{PerPage: 100},
 	}
 
-	result := make([]Ruleset, 0, len(rulesets))
-	for _, rs := range rulesets {
-		result = append(result, Ruleset{
-			Name:        rs.Name,
-			Enforcement: string(rs.Enforcement),
-			Source:      rs.Source,
-		})
+	for {
+		rulesets, resp, err := client.Repositories.GetAllRulesets(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "repo_rulesets", meta) {
+			return nil, false
+		}
+
+		for _, rs := range rulesets {
+			result = append(result, Ruleset{
+				Name:        rs.Name,
+				Enforcement: string(rs.Enforcement),
+				Source:      rs.Source,
+			})
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
 	return result, true

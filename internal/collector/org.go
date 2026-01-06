@@ -214,23 +214,32 @@ func tryCountOrgOutsideCollaborators(ctx context.Context, client *github.Client,
 
 // tryListOrgOutsideCollaborators lists outside collaborators with details.
 func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]ExternalCollaborator, bool) {
-	collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, &github.ListOutsideCollaboratorsOptions{
+	var result []ExternalCollaborator
+	opts := &github.ListOutsideCollaboratorsOptions{
 		ListOptions: github.ListOptions{PerPage: 100},
-	})
-	if handleAPIError(resp, err, "org_outside_collaborators", meta) {
-		return nil, false
 	}
 
-	result := make([]ExternalCollaborator, 0, len(collaborators))
-	for _, c := range collaborators {
-		ec := ExternalCollaborator{
-			Login:      c.GetLogin(),
-			Permission: c.GetRoleName(),
+	for {
+		collaborators, resp, err := client.Organizations.ListOutsideCollaborators(ctx, org, opts)
+		if handleAPIError(resp, err, "org_outside_collaborators", meta) {
+			return nil, false
 		}
-		if c.TwoFactorAuthentication != nil {
-			ec.TwoFactorEnabled = c.TwoFactorAuthentication
+
+		for _, c := range collaborators {
+			ec := ExternalCollaborator{
+				Login:      c.GetLogin(),
+				Permission: c.GetRoleName(),
+			}
+			if c.TwoFactorAuthentication != nil {
+				ec.TwoFactorEnabled = c.TwoFactorAuthentication
+			}
+			result = append(result, ec)
 		}
-		result = append(result, ec)
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
 	}
 
 	return result, true
@@ -238,27 +247,36 @@ func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, 
 
 // tryListOrgPendingInvitations lists pending organization invitations.
 func tryListOrgPendingInvitations(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]PendingInvitation, bool) {
-	invitations, resp, err := client.Organizations.ListPendingOrgInvitations(ctx, org, &github.ListOptions{PerPage: 100})
-	if handleAPIError(resp, err, "org_pending_invitations", meta) {
-		return nil, false
-	}
+	var result []PendingInvitation
+	opts := &github.ListOptions{PerPage: 100}
 
-	result := make([]PendingInvitation, 0, len(invitations))
-	for _, inv := range invitations {
-		pi := PendingInvitation{
-			Role:      inv.GetRole(),
-			CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
+	for {
+		invitations, resp, err := client.Organizations.ListPendingOrgInvitations(ctx, org, opts)
+		if handleAPIError(resp, err, "org_pending_invitations", meta) {
+			return nil, false
 		}
-		if inv.Login != nil {
-			pi.Login = *inv.Login
+
+		for _, inv := range invitations {
+			pi := PendingInvitation{
+				Role:      inv.GetRole(),
+				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
+			}
+			if inv.Login != nil {
+				pi.Login = *inv.Login
+			}
+			if inv.Email != nil {
+				pi.Email = *inv.Email
+			}
+			if inv.Inviter != nil {
+				pi.Inviter = inv.Inviter.GetLogin()
+			}
+			result = append(result, pi)
 		}
-		if inv.Email != nil {
-			pi.Email = *inv.Email
+
+		if resp == nil || resp.NextPage == 0 {
+			break
 		}
-		if inv.Inviter != nil {
-			pi.Inviter = inv.Inviter.GetLogin()
-		}
-		result = append(result, pi)
+		opts.Page = resp.NextPage
 	}
 
 	return result, true
