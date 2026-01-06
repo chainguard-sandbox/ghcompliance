@@ -183,7 +183,7 @@ func tryCountOrgWebhooks(ctx context.Context, client *github.Client, org string,
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return count, true
@@ -206,7 +206,7 @@ func tryCountOrgOutsideCollaborators(ctx context.Context, client *github.Client,
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return count, true
@@ -239,7 +239,7 @@ func tryListOrgOutsideCollaborators(ctx context.Context, client *github.Client, 
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -276,7 +276,7 @@ func tryListOrgPendingInvitations(ctx context.Context, client *github.Client, or
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -304,7 +304,7 @@ func tryListOrgGitHubApps(ctx context.Context, client *github.Client, org string
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return apps, true

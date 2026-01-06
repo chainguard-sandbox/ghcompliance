@@ -253,7 +253,7 @@ func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo s
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -396,7 +396,7 @@ func tryCountRepoDeployKeys(ctx context.Context, client *github.Client, org, rep
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return count, true
@@ -420,7 +420,7 @@ func tryCountRepoOutsideCollaborators(ctx context.Context, client *github.Client
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return count, true
@@ -451,7 +451,7 @@ func tryListRepoOutsideCollaborators(ctx context.Context, client *github.Client,
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -486,7 +486,7 @@ func tryListRepoPendingInvitations(ctx context.Context, client *github.Client, o
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -510,7 +510,7 @@ func tryCountRepoDirectCollaborators(ctx context.Context, client *github.Client,
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return count, true
@@ -537,7 +537,7 @@ func tryListRepoTeamPermissions(ctx context.Context, client *github.Client, org,
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true
@@ -561,7 +561,7 @@ func tryCountRepoSecretScanningAlerts(ctx context.Context, client *github.Client
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.ListOptions.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return &AlertCount{Open: count}, true
@@ -602,7 +602,7 @@ func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, or
 		if resp == nil || resp.NextPage == 0 {
 			break
 		}
-		opts.ListOptions.Page = resp.NextPage
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	severity := &DependabotAlertSeverity{}
