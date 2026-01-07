@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -120,6 +121,11 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 		}
 	}
 
+	// Code security configuration
+	if configName, ok := tryGetRepoCodeSecurityConfiguration(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.CodeSecurityConfiguration = &configName
+	}
+
 	// Repository rulesets
 	if rulesets, ok := tryListRepoRulesets(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.Rulesets = rulesets
@@ -133,6 +139,11 @@ func collectSecurityFeatures(ctx context.Context, client *github.Client, org, re
 	// CODEOWNERS file
 	if hasCodeowners, ok := tryCheckRepoCodeowners(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.HasCodeowners = &hasCodeowners
+	}
+
+	// Deployment environments
+	if environments, ok := tryListRepoEnvironments(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.Environments = environments
 	}
 }
 
@@ -204,6 +215,11 @@ func collectAlerts(ctx context.Context, client *github.Client, org, repo string,
 	if alerts, ok := tryCountRepoDependabotAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DependabotAlerts = alerts
 	}
+
+	// Code scanning alerts
+	if alerts, ok := tryCountRepoCodeScanningAlerts(ctx, client, org, repo, controls.CollectionMeta); ok {
+		controls.CodeScanningAlerts = alerts
+	}
 }
 
 // tryCheckRepoPrivateVulnerabilityReporting checks if private vulnerability reporting is enabled.
@@ -227,7 +243,21 @@ func tryCheckRepoPrivateVulnerabilityReporting(ctx context.Context, client *gith
 	return result.Enabled, true
 }
 
-// tryListRepoRulesets lists all rulesets that apply to the repository.
+// tryGetRepoCodeSecurityConfiguration gets the code security configuration applied to the repository.
+func tryGetRepoCodeSecurityConfiguration(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (string, bool) {
+	cfg, resp, err := client.Organizations.GetCodeSecurityConfigurationForRepository(ctx, org, repo)
+	if handleAPIError(resp, err, "repo_code_security_configuration", meta) {
+		return "", false
+	}
+
+	if cfg == nil || cfg.Configuration == nil {
+		return "", false
+	}
+
+	return cfg.Configuration.Name, true
+}
+
+// tryListRepoRulesets lists all rulesets that apply to the repository with detailed rules.
 func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Ruleset, bool) {
 	var result []Ruleset
 	includesParents := false
@@ -242,12 +272,24 @@ func tryListRepoRulesets(ctx context.Context, client *github.Client, org, repo s
 			return nil, false
 		}
 
-		for _, rs := range rulesets {
-			result = append(result, Ruleset{
-				Name:        rs.Name,
-				Enforcement: string(rs.Enforcement),
-				Source:      rs.Source,
-			})
+		for _, rulesetSummary := range rulesets {
+			// Fetch full ruleset details to get rules
+			fullRuleset, resp, err := client.Repositories.GetRuleset(ctx, org, repo, rulesetSummary.GetID(), false)
+			if handleAPIError(resp, err, "repo_ruleset_details", meta) || fullRuleset == nil {
+				// If we can't get details, include summary only
+				result = append(result, Ruleset{
+					ID:          rulesetSummary.GetID(),
+					Name:        rulesetSummary.Name,
+					Enforcement: string(rulesetSummary.Enforcement),
+					Target:      getTarget(rulesetSummary.Target),
+					Source:      rulesetSummary.Source,
+				})
+				continue
+			}
+
+			// Extract detailed ruleset information
+			ruleset := extractRulesetDetails(fullRuleset, rulesetSummary.Source)
+			result = append(result, ruleset)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -270,43 +312,43 @@ func tryGetRepoBranchProtection(ctx context.Context, client *github.Client, org,
 		return nil, false
 	}
 
-	bp := &BranchProtection{}
+	result := &BranchProtection{}
 
 	if protection.RequiredPullRequestReviews != nil {
 		count := protection.RequiredPullRequestReviews.RequiredApprovingReviewCount
-		bp.RequiredApprovingReviewCount = &count
-		bp.DismissStaleReviews = &protection.RequiredPullRequestReviews.DismissStaleReviews
-		bp.RequireCodeOwnerReviews = &protection.RequiredPullRequestReviews.RequireCodeOwnerReviews
+		result.RequiredApprovingReviewCount = &count
+		result.DismissStaleReviews = &protection.RequiredPullRequestReviews.DismissStaleReviews
+		result.RequireCodeOwnerReviews = &protection.RequiredPullRequestReviews.RequireCodeOwnerReviews
 	}
 
 	if protection.EnforceAdmins != nil {
 		enabled := protection.EnforceAdmins.Enabled
-		bp.EnforceAdmins = &enabled
+		result.EnforceAdmins = &enabled
 	}
 
 	if protection.RequireLinearHistory != nil {
 		enabled := protection.RequireLinearHistory.Enabled
-		bp.RequireLinearHistory = &enabled
+		result.RequireLinearHistory = &enabled
 	}
 
 	if protection.AllowForcePushes != nil {
 		enabled := protection.AllowForcePushes.Enabled
-		bp.AllowForcePushes = &enabled
+		result.AllowForcePushes = &enabled
 	}
 
 	if protection.AllowDeletions != nil {
 		enabled := protection.AllowDeletions.Enabled
-		bp.AllowDeletions = &enabled
+		result.AllowDeletions = &enabled
 	}
 
 	if protection.RequiredStatusChecks != nil && protection.RequiredStatusChecks.Checks != nil {
 		count := len(*protection.RequiredStatusChecks.Checks)
 		if count > 0 {
-			bp.RequiredStatusChecksCount = &count
+			result.RequiredStatusChecksCount = &count
 		}
 	}
 
-	return bp, true
+	return result, true
 }
 
 // tryCheckRepoCodeowners checks if CODEOWNERS file exists.
@@ -441,11 +483,11 @@ func tryListRepoOutsideCollaborators(ctx context.Context, client *github.Client,
 		}
 
 		for _, c := range collaborators {
-			ec := ExternalCollaborator{
+			collaborator := ExternalCollaborator{
 				Login:      c.GetLogin(),
 				Permission: c.GetRoleName(),
 			}
-			result = append(result, ec)
+			result = append(result, collaborator)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -469,18 +511,18 @@ func tryListRepoPendingInvitations(ctx context.Context, client *github.Client, o
 		}
 
 		for _, inv := range invitations {
-			pi := PendingInvitation{
+			invitation := PendingInvitation{
 				Role:      inv.GetPermissions(),
 				CreatedAt: inv.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
 			}
 			if inv.Invitee != nil {
-				pi.Login = inv.Invitee.GetLogin()
-				pi.Email = inv.Invitee.GetEmail()
+				invitation.Login = inv.Invitee.GetLogin()
+				invitation.Email = inv.Invitee.GetEmail()
 			}
 			if inv.Inviter != nil {
-				pi.Inviter = inv.Inviter.GetLogin()
+				invitation.Inviter = inv.Inviter.GetLogin()
 			}
-			result = append(result, pi)
+			result = append(result, invitation)
 		}
 
 		if resp == nil || resp.NextPage == 0 {
@@ -623,8 +665,164 @@ func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, or
 		Open: total,
 	}
 
-	if critical > 0 || high > 0 || medium > 0 || low > 0 {
+	if cmp.Or(critical, high, medium, low) > 0 {
 		result.Severity = severity
+	}
+
+	return result, true
+}
+
+// tryCountRepoCodeScanningAlerts counts open code scanning alerts with severity breakdown.
+func tryCountRepoCodeScanningAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*CodeScanningAlertCount, bool) {
+	opts := &github.AlertListOptions{
+		State:       "open",
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	// Count by severity
+	var total, critical, high, medium, low, warning, note int
+
+	for {
+		alerts, resp, err := client.CodeScanning.ListAlertsForRepo(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "repo_code_scanning_alerts", meta) {
+			return nil, false
+		}
+
+		total += len(alerts)
+		for _, alert := range alerts {
+			// Count by security severity level (critical/high/medium/low)
+			if alert.Rule != nil && alert.Rule.SecuritySeverityLevel != nil {
+				switch *alert.Rule.SecuritySeverityLevel {
+				case "critical":
+					critical++
+				case "high":
+					high++
+				case "medium":
+					medium++
+				case "low":
+					low++
+				}
+			}
+			// Also track rule severity (warning/note/error)
+			if alert.Rule != nil && alert.Rule.Severity != nil {
+				switch *alert.Rule.Severity {
+				case "warning":
+					warning++
+				case "note":
+					note++
+				}
+			}
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		opts.ListOptions.Page = resp.NextPage
+	}
+
+	severity := &CodeScanningAlertSeverity{}
+	if critical > 0 {
+		severity.Critical = &critical
+	}
+	if high > 0 {
+		severity.High = &high
+	}
+	if medium > 0 {
+		severity.Medium = &medium
+	}
+	if low > 0 {
+		severity.Low = &low
+	}
+	if warning > 0 {
+		severity.Warning = &warning
+	}
+	if note > 0 {
+		severity.Note = &note
+	}
+
+	result := &CodeScanningAlertCount{
+		Open: total,
+	}
+
+	if cmp.Or(critical, high, medium, low, warning, note) > 0 {
+		result.Severity = severity
+	}
+
+	return result, true
+}
+
+// tryListRepoEnvironments lists deployment environments with protection details.
+func tryListRepoEnvironments(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) ([]Environment, bool) {
+	opts := &github.EnvironmentListOptions{
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	var result []Environment
+
+	for {
+		envResp, resp, err := client.Repositories.ListEnvironments(ctx, org, repo, opts)
+		if handleAPIError(resp, err, "repo_environments", meta) {
+			return nil, false
+		}
+
+		if envResp == nil || envResp.Environments == nil {
+			break
+		}
+
+		for _, env := range envResp.Environments {
+			environment := Environment{
+				Name:      env.GetName(),
+				WaitTimer: env.GetWaitTimer(),
+			}
+
+			// Protection rules
+			if env.ProtectionRules == nil {
+				result = append(result, environment)
+				continue
+			}
+
+			environment.ProtectionRulesCount = len(env.ProtectionRules)
+
+			// Count required reviewers
+			for _, rule := range env.ProtectionRules {
+				if rule.Type == nil || *rule.Type != "required_reviewers" {
+					continue
+				}
+				environment.RequiredReviewersCount += len(rule.Reviewers)
+			}
+
+			// Check for prevent_self_review across all protection rules
+			for _, rule := range env.ProtectionRules {
+				if rule.PreventSelfReview != nil && *rule.PreventSelfReview {
+					preventSelfReview := true
+					environment.PreventSelfReview = &preventSelfReview
+					break // Only need to find one
+				}
+			}
+
+			// Deployment branch policy
+			if env.DeploymentBranchPolicy != nil {
+				if protected := env.DeploymentBranchPolicy.ProtectedBranches; protected != nil && *protected {
+					policy := "protected_branches"
+					environment.DeploymentBranchPolicy = &policy
+				} else if custom := env.DeploymentBranchPolicy.CustomBranchPolicies; custom != nil && *custom {
+					policy := "custom"
+					environment.DeploymentBranchPolicy = &policy
+					customPolicies := true
+					environment.CustomBranchPolicies = &customPolicies
+				} else {
+					policy := "all"
+					environment.DeploymentBranchPolicy = &policy
+				}
+			}
+
+			result = append(result, environment)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
 	}
 
 	return result, true

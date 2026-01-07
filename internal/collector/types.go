@@ -56,12 +56,14 @@ type OrgControls struct {
 	SecurityManagerTeams                           []string `json:"security_manager_teams,omitempty"`
 
 	// Org-level additional data (requires separate API calls)
-	ActionsPermissions        *OrgActionsPermissions `json:"actions_permissions,omitempty"`
-	WebhooksCount             *int                   `json:"webhooks_count,omitempty"`
-	OutsideCollaboratorsCount *int                   `json:"outside_collaborators_count,omitempty"`
-	OutsideCollaborators      []ExternalCollaborator `json:"outside_collaborators,omitempty"`
-	PendingInvitations        []PendingInvitation    `json:"pending_invitations,omitempty"`
-	GitHubApps                []string               `json:"github_apps,omitempty"`
+	ActionsPermissions         *OrgActionsPermissions      `json:"actions_permissions,omitempty"`
+	WebhooksCount              *int                        `json:"webhooks_count,omitempty"`
+	OutsideCollaboratorsCount  *int                        `json:"outside_collaborators_count,omitempty"`
+	OutsideCollaborators       []ExternalCollaborator      `json:"outside_collaborators,omitempty"`
+	PendingInvitations         []PendingInvitation         `json:"pending_invitations,omitempty"`
+	GitHubApps                 []string                    `json:"github_apps,omitempty"`
+	CodeSecurityConfigurations []CodeSecurityConfiguration `json:"code_security_configurations,omitempty"`
+	RepositoryRulesets         []Ruleset                   `json:"repository_rulesets,omitempty"`
 }
 
 // OrgActionsPermissions represents organization-wide GitHub Actions permissions.
@@ -81,13 +83,14 @@ type RepoControls struct {
 	CollectionMeta *CollectionMetadata `json:"_collection_metadata,omitempty"`
 
 	// Security features
-	SecretScanning                *bool `json:"secret_scanning,omitempty"`
-	PushProtection                *bool `json:"push_protection,omitempty"`
-	SecretScanningValidityChecks  *bool `json:"secret_scanning_validity_checks,omitempty"`
-	DependabotAlertsEnabled       *bool `json:"dependabot_alerts_enabled,omitempty"`
-	AdvancedSecurity              *bool `json:"advanced_security,omitempty"`
-	WebCommitSignoffRequired      *bool `json:"web_commit_signoff_required,omitempty"`
-	PrivateVulnerabilityReporting *bool `json:"private_vulnerability_reporting,omitempty"`
+	SecretScanning                *bool   `json:"secret_scanning,omitempty"`
+	PushProtection                *bool   `json:"push_protection,omitempty"`
+	SecretScanningValidityChecks  *bool   `json:"secret_scanning_validity_checks,omitempty"`
+	DependabotAlertsEnabled       *bool   `json:"dependabot_alerts_enabled,omitempty"`
+	AdvancedSecurity              *bool   `json:"advanced_security,omitempty"`
+	WebCommitSignoffRequired      *bool   `json:"web_commit_signoff_required,omitempty"`
+	PrivateVulnerabilityReporting *bool   `json:"private_vulnerability_reporting,omitempty"`
+	CodeSecurityConfiguration     *string `json:"code_security_configuration,omitempty"`
 
 	// Access control
 	DeployKeysCount           *int                   `json:"deploy_keys_count,omitempty"`
@@ -108,6 +111,9 @@ type RepoControls struct {
 	Rulesets         []Ruleset         `json:"rulesets,omitempty"`
 	BranchProtection *BranchProtection `json:"branch_protection,omitempty"`
 
+	// Deployment environments
+	Environments []Environment `json:"environments,omitempty"`
+
 	// Repository configuration
 	Private       bool   `json:"private"`
 	Visibility    string `json:"visibility"`
@@ -118,8 +124,9 @@ type RepoControls struct {
 	DefaultBranch string `json:"default_branch"`
 
 	// Security alerts
-	SecretScanningAlerts *AlertCount           `json:"secret_scanning_alerts,omitempty"`
-	DependabotAlerts     *DependabotAlertCount `json:"dependabot_alerts,omitempty"`
+	SecretScanningAlerts *AlertCount             `json:"secret_scanning_alerts,omitempty"`
+	DependabotAlerts     *DependabotAlertCount   `json:"dependabot_alerts,omitempty"`
+	CodeScanningAlerts   *CodeScanningAlertCount `json:"code_scanning_alerts,omitempty"`
 }
 
 // WorkflowPermissions represents default workflow permissions.
@@ -153,11 +160,21 @@ type TeamPermission struct {
 	Permission string `json:"permission"`
 }
 
-// Ruleset represents a repository or organization ruleset.
+// Ruleset represents a repository or organization ruleset with detailed rules.
 type Ruleset struct {
-	Name        string `json:"name"`
-	Enforcement string `json:"enforcement"`
-	Source      string `json:"source"` // "Organization" or "Repository"
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Enforcement string   `json:"enforcement"`          // active, disabled, evaluate
+	Target      string   `json:"target"`               // branch, tag, push
+	Source      string   `json:"source"`               // Organization or Repository
+	RuleTypes   []string `json:"rule_types,omitempty"` // creation, update, deletion, required_linear_history, etc.
+
+	// Rule details (populated based on rule types)
+	BranchNamePatterns           []string `json:"branch_name_patterns,omitempty"`
+	TagNamePatterns              []string `json:"tag_name_patterns,omitempty"`
+	RequiredApprovingReviewCount *int     `json:"required_approving_review_count,omitempty"`
+	RequiredStatusChecks         []string `json:"required_status_checks,omitempty"`
+	RequiredWorkflows            []string `json:"required_workflows,omitempty"`
 }
 
 // BranchProtection represents legacy branch protection rules.
@@ -191,6 +208,22 @@ type DependabotAlertSeverity struct {
 	Low      *int `json:"low,omitempty"`
 }
 
+// CodeScanningAlertCount represents code scanning alert counts by severity.
+type CodeScanningAlertCount struct {
+	Open     int                        `json:"open"`
+	Severity *CodeScanningAlertSeverity `json:"severity,omitempty"`
+}
+
+// CodeScanningAlertSeverity represents counts by security severity level.
+type CodeScanningAlertSeverity struct {
+	Critical *int `json:"critical,omitempty"`
+	High     *int `json:"high,omitempty"`
+	Medium   *int `json:"medium,omitempty"`
+	Low      *int `json:"low,omitempty"`
+	Warning  *int `json:"warning,omitempty"`
+	Note     *int `json:"note,omitempty"`
+}
+
 // ExternalCollaborator represents an outside collaborator on a repo or org.
 // Permission is only populated at repo level (org-level collaborators have per-repo permissions).
 type ExternalCollaborator struct {
@@ -206,4 +239,29 @@ type PendingInvitation struct {
 	Role      string `json:"role"`
 	CreatedAt string `json:"created_at"`
 	Inviter   string `json:"inviter,omitempty"`
+}
+
+// CodeSecurityConfiguration represents a GitHub code security configuration.
+type CodeSecurityConfiguration struct {
+	Name                          string  `json:"name"`
+	Description                   string  `json:"description,omitempty"`
+	TargetType                    string  `json:"target_type"`               // all, none, selected
+	SecretScanning                *string `json:"secret_scanning,omitempty"` // enabled, disabled, not_set
+	SecretScanningPushProtection  *string `json:"secret_scanning_push_protection,omitempty"`
+	DependabotAlerts              *string `json:"dependabot_alerts,omitempty"`
+	DependabotSecurityUpdates     *string `json:"dependabot_security_updates,omitempty"`
+	CodeScanningDefaultSetup      *string `json:"code_scanning_default_setup,omitempty"`
+	PrivateVulnerabilityReporting *string `json:"private_vulnerability_reporting,omitempty"`
+	EnforcementStatus             string  `json:"enforcement_status"` // active, enforced, disabled
+}
+
+// Environment represents a deployment environment with protection rules.
+type Environment struct {
+	Name                   string  `json:"name"`
+	ProtectionRulesCount   int     `json:"protection_rules_count"`
+	RequiredReviewersCount int     `json:"required_reviewers_count"`
+	WaitTimer              int     `json:"wait_timer"`                         // minutes
+	DeploymentBranchPolicy *string `json:"deployment_branch_policy,omitempty"` // protected_branches, custom, all
+	PreventSelfReview      *bool   `json:"prevent_self_review,omitempty"`
+	CustomBranchPolicies   *bool   `json:"custom_branch_policies,omitempty"`
 }
