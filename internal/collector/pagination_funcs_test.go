@@ -950,7 +950,7 @@ func TestTryListRepoEnvironments(t *testing.T) {
 			wantWarnings: 0,
 		},
 		{
-			name: "environment with prevent_self_review",
+			name: "environment with prevent_self_review on required_reviewers",
 			responses: []environmentsResponse{
 				{
 					Environments: &github.EnvResponse{
@@ -962,6 +962,31 @@ func TestTryListRepoEnvironments(t *testing.T) {
 										Type:              github.Ptr("required_reviewers"),
 										PreventSelfReview: github.Ptr(true),
 										Reviewers:         []*github.RequiredReviewer{{Type: github.Ptr("User")}},
+									},
+								},
+							},
+						},
+					},
+					StatusCode: 200,
+				},
+			},
+			wantCount:    1,
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
+			name: "environment with prevent_self_review on wait_timer rule",
+			responses: []environmentsResponse{
+				{
+					Environments: &github.EnvResponse{
+						Environments: []*github.Environment{
+							{
+								Name: github.Ptr("production"),
+								ProtectionRules: []*github.ProtectionRule{
+									{
+										Type:              github.Ptr("wait_timer"),
+										PreventSelfReview: github.Ptr(true),
+										WaitTimer:         github.Ptr(30),
 									},
 								},
 							},
