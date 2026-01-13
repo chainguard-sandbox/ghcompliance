@@ -31,6 +31,36 @@ func TestSetPaginationNextPage(t *testing.T) {
 			nextPage: 15,
 			verify:   func(o any) int { return o.(*github.SecretScanningAlertListOptions).ListOptions.Page },
 		},
+		{
+			name:     "AlertListOptions embedded",
+			opts:     &github.AlertListOptions{},
+			nextPage: 20,
+			verify:   func(o any) int { return o.(*github.AlertListOptions).ListOptions.Page },
+		},
+		{
+			name:     "ListCollaboratorsOptions direct",
+			opts:     &github.ListCollaboratorsOptions{},
+			nextPage: 25,
+			verify:   func(o any) int { return o.(*github.ListCollaboratorsOptions).Page },
+		},
+		{
+			name:     "ListOutsideCollaboratorsOptions direct",
+			opts:     &github.ListOutsideCollaboratorsOptions{},
+			nextPage: 30,
+			verify:   func(o any) int { return o.(*github.ListOutsideCollaboratorsOptions).Page },
+		},
+		{
+			name:     "RepositoryListRulesetsOptions direct",
+			opts:     &github.RepositoryListRulesetsOptions{},
+			nextPage: 35,
+			verify:   func(o any) int { return o.(*github.RepositoryListRulesetsOptions).Page },
+		},
+		{
+			name:     "EnvironmentListOptions direct",
+			opts:     &github.EnvironmentListOptions{},
+			nextPage: 40,
+			verify:   func(o any) int { return o.(*github.EnvironmentListOptions).Page },
+		},
 	}
 
 	for _, tt := range tests {
