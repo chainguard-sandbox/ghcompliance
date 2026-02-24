@@ -73,6 +73,7 @@ type RepoPolicy struct {
 	WebCommitSignoff           *BoolRule             `yaml:"web_commit_signoff,omitempty"`
 	HasCodeowners              *BoolRule             `yaml:"has_codeowners,omitempty"`
 	DefaultWorkflowPermissions *StringRule           `yaml:"default_workflow_permissions,omitempty"`
+	SHAPinningRequired         *BoolRule             `yaml:"sha_pinning_required,omitempty"`
 	ForkPRWorkflowPermissions  *ForkPRWorkflowRule   `yaml:"fork_pr_workflow_permissions,omitempty"`
 	BranchProtection           *BranchProtectionRule `yaml:"branch_protection,omitempty"`
 	Rulesets                   *CountRule            `yaml:"rulesets,omitempty"`
@@ -266,6 +267,9 @@ func parseRepoPolicySeverities(repo *RepoPolicy) error {
 	if repo.DefaultWorkflowPermissions != nil {
 		repo.DefaultWorkflowPermissions.Severity = compliance.ParseSeverity(repo.DefaultWorkflowPermissions.SeverityStr)
 	}
+	if repo.SHAPinningRequired != nil {
+		repo.SHAPinningRequired.Severity = compliance.ParseSeverity(repo.SHAPinningRequired.SeverityStr)
+	}
 	if repo.ForkPRWorkflowPermissions != nil {
 		if repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows != nil {
 			repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows.Severity = compliance.ParseSeverity(repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows.SeverityStr)
@@ -421,6 +425,10 @@ func DefaultPolicy() *CompliancePolicy {
 				DefaultWorkflowPermissions: &StringRule{
 					AllowedValues: []string{"read"},
 					Severity:      compliance.SeverityHigh,
+				},
+				SHAPinningRequired: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityHigh,
 				},
 				ForkPRWorkflowPermissions: &ForkPRWorkflowRule{
 					RequireApprovalForForkPRWorkflows: &BoolRule{

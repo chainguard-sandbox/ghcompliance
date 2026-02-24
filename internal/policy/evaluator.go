@@ -245,6 +245,20 @@ func (e *Evaluator) EvaluateRepo(controls *collector.RepoControls, repoPolicy *R
 		}
 	}
 
+	// SHA pinning required
+	if repoPolicy.SHAPinningRequired != nil && controls.ActionsPermissions != nil {
+		if !MatchesException(controls.Repository, repoPolicy.SHAPinningRequired.Exceptions) {
+			result := evaluateBoolPtrControl(
+				"sha_pinning_required",
+				[]string{"repo.sha_pinning_required"},
+				controls.ActionsPermissions.SHAPinningRequired,
+				repoPolicy.SHAPinningRequired,
+				loc,
+			)
+			results = append(results, result)
+		}
+	}
+
 	// CODEOWNERS
 	if repoPolicy.HasCodeowners != nil {
 		if !MatchesException(controls.Repository, repoPolicy.HasCodeowners.Exceptions) {

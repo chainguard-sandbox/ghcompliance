@@ -34,6 +34,7 @@ var defaultRuleDescriptions = map[string]string{
 	"repo.push_protection":              "push protection must be enabled to prevent secrets from being pushed",
 	"repo.dependabot_alerts":            "Dependabot alerts must be enabled to track vulnerable dependencies",
 	"repo.has_codeowners":               "repository must have a CODEOWNERS file for code review accountability",
+	"repo.sha_pinning_required":         "GitHub Actions must require SHA pinning to prevent action substitution attacks",
 	"repo.default_workflow_permissions": "workflow permissions should be read-only by default",
 	"repo.rulesets":                     "repository should use modern rulesets for branch protection",
 
@@ -138,6 +139,20 @@ type LogicalLocation struct {
 	Name               string `json:"name,omitempty"`
 	FullyQualifiedName string `json:"fullyQualifiedName,omitempty"`
 	Kind               string `json:"kind,omitempty"`
+}
+
+// GenerateRepoSARIF generates a SARIF report for a specific repository.
+// Only results for the specified repository are included.
+func GenerateRepoSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy, org, repo string) (*Log, error) {
+	// Filter results to only include those for this repository
+	repoResults := make([]policy.EvaluationResult, 0)
+	for _, result := range results {
+		if result.Location.Organization == org && result.Location.Repository == repo {
+			repoResults = append(repoResults, result)
+		}
+	}
+
+	return GenerateSARIF(repoResults, pol)
 }
 
 // GenerateSARIF converts evaluation results and policy into SARIF v2.1.0 format.
@@ -249,6 +264,9 @@ func buildRulesFromPolicy(pol *policy.CompliancePolicy) ([]Rule, map[string]int)
 		}
 		if pol.Spec.Repository.HasCodeowners != nil {
 			addRule(buildRuleFromBoolPolicy("repo.has_codeowners", "Repository CODEOWNERS File", pol.Spec.Repository.HasCodeowners))
+		}
+		if pol.Spec.Repository.SHAPinningRequired != nil {
+			addRule(buildRuleFromBoolPolicy("repo.sha_pinning_required", "Actions SHA Pinning Required", pol.Spec.Repository.SHAPinningRequired))
 		}
 		if pol.Spec.Repository.DefaultWorkflowPermissions != nil {
 			addRule(buildRuleFromStringPolicy("repo.default_workflow_permissions", "Default Workflow Permissions", pol.Spec.Repository.DefaultWorkflowPermissions))
