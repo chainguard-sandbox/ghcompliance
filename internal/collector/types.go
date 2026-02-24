@@ -137,8 +137,9 @@ type WorkflowPermissions struct {
 
 // ActionsPermissions represents which actions are allowed to run.
 type ActionsPermissions struct {
-	Enabled        *bool   `json:"enabled,omitempty"`
-	AllowedActions *string `json:"allowed_actions,omitempty"`
+	Enabled            *bool   `json:"enabled,omitempty"`
+	AllowedActions     *string `json:"allowed_actions,omitempty"`
+	SHAPinningRequired *bool   `json:"sha_pinning_required,omitempty"`
 }
 
 // ForkPRWorkflowPermissions represents fork PR workflow security settings.

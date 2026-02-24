@@ -399,8 +399,9 @@ func tryGetRepoActionsPermissions(ctx context.Context, client *github.Client, or
 	}
 
 	return &ActionsPermissions{
-		Enabled:        perms.Enabled,
-		AllowedActions: perms.AllowedActions,
+		Enabled:            perms.Enabled,
+		AllowedActions:     perms.AllowedActions,
+		SHAPinningRequired: perms.SHAPinningRequired,
 	}, true
 }
 
