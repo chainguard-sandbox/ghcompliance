@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Convert ghcompliance inventory JSON to SQL for semantic-policies rmf-github-controls.sql
-# Usage: ./scripts/json-to-sql.sh data/chainguard-images.json > output.sql
+# Convert a ghcompliance inventory JSON file to SQL INSERT statements.
+# Usage: ./scripts/json-to-sql.sh path/to/inventory.json > output.sql
 set -euo pipefail
 
 INPUT="$1"

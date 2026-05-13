@@ -1,11 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 ---
 # Organization-level default policy
 # Applies to all repos unless overridden
 apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
-  name: chainguard-dev-defaults
-  organization: chainguard-dev
+  name: org-defaults
+  organization: your-org
 
 spec:
   # Organization-level requirements
@@ -102,4 +103,4 @@ spec:
   metadata:
     version: "2025.1"
     updated: "2025-01-10"
-    owner: "prodsec@chainguard.dev"
+    owner: "security@your-org.example"

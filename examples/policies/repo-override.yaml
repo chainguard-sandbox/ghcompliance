@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 ---
 # Repository-specific policy override
 # Placed in repo: .github/compliance.yaml
@@ -5,7 +6,7 @@ apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicyOverride
 metadata:
   name: special-repo-overrides
-  repository: chainguard-dev/demo-public-repo
+  repository: your-org/your-repo
 
 spec:
   # Only include fields to override
