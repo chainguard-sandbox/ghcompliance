@@ -65,3 +65,29 @@ const (
 	// SeverityInfo is informational only and does not require action.
 	SeverityInfo
 )
+
+// Outcome represents the result of evaluating a policy rule against a control.
+//
+// The four values are mutually exclusive and exhaustive:
+//   - OutcomePass: the control was observed and satisfies the rule.
+//   - OutcomeFail: the control was observed and violates the rule.
+//   - OutcomeUnknown: the control could not be observed (permission denied,
+//     feature unavailable, API error). The rule's severity is preserved —
+//     an unknown critical control is not the same as a passing one.
+//   - OutcomeSkipped: the rule was considered but did not apply — the
+//     repository matched an exception pattern. Recording this in the
+//     output preserves the audit trail: an auditor can see that the rule
+//     was evaluated and exempted, rather than guessing why a result is
+//     missing.
+//
+// Code that wants to know whether to surface a finding should compare
+// against OutcomePass; both Fail and Unknown warrant attention. Skipped
+// is documentation, not an alert — SARIF emits it with `kind: notApplicable`.
+type Outcome string
+
+const (
+	OutcomePass    Outcome = "pass"
+	OutcomeFail    Outcome = "fail"
+	OutcomeUnknown Outcome = "unknown"
+	OutcomeSkipped Outcome = "skipped"
+)

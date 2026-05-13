@@ -9,13 +9,17 @@ import (
 )
 
 // EvaluationResult represents the result of evaluating a single policy rule against a control.
+//
+// Outcome is the authoritative status. Pass / Fail / Unknown are distinct:
+// Unknown means the control could not be observed and is not the same as Pass.
+// Expected and Actual are populated only for Fail.
 type EvaluationResult struct {
 	ControlID           string              `json:"control_id"`            // GitHub setting being checked (e.g., "secret_scanning")
 	AssociatedPolicyIDs []string            `json:"associated_policy_ids"` // Policy rule IDs that reference this control
 	Severity            compliance.Severity `json:"-"`                     // Internal use only
 	SeverityLevel       string              `json:"severity_level"`        // "critical", "high", "medium", "low", "info"
 	SeverityNumeric     int                 `json:"severity_numeric"`      // 0-4 for sorting
-	Passed              bool                `json:"passed"`
+	Outcome             compliance.Outcome  `json:"outcome"`               // "pass", "fail", or "unknown"
 	Expected            any                 `json:"expected,omitempty"`
 	Actual              any                 `json:"actual,omitempty"`
 	Location            compliance.Location `json:"location"`
@@ -55,11 +59,11 @@ func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationRes
 		}
 
 		if controls.TwoFactorRequired != orgPolicy.TwoFactorRequired.Required {
-			result.Passed = false
+			result.Outcome = compliance.OutcomeFail
 			result.Expected = orgPolicy.TwoFactorRequired.Required
 			result.Actual = controls.TwoFactorRequired
 		} else {
-			result.Passed = true
+			result.Outcome = compliance.OutcomePass
 		}
 
 		results = append(results, result)
@@ -78,11 +82,11 @@ func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationRes
 		}
 
 		if !slices.Contains(orgPolicy.DefaultMemberPermission.AllowedValues, controls.DefaultMemberPermission) {
-			result.Passed = false
+			result.Outcome = compliance.OutcomeFail
 			result.Expected = orgPolicy.DefaultMemberPermission.AllowedValues
 			result.Actual = controls.DefaultMemberPermission
 		} else {
-			result.Passed = true
+			result.Outcome = compliance.OutcomePass
 		}
 
 		results = append(results, result)
@@ -102,11 +106,11 @@ func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationRes
 
 		teamCount := len(controls.SecurityManagerTeams)
 		if teamCount < orgPolicy.SecurityManagerTeams.MinCount {
-			result.Passed = false
+			result.Outcome = compliance.OutcomeFail
 			result.Expected = orgPolicy.SecurityManagerTeams.MinCount
 			result.Actual = teamCount
 		} else {
-			result.Passed = true
+			result.Outcome = compliance.OutcomePass
 		}
 
 		results = append(results, result)
@@ -153,148 +157,157 @@ func (e *Evaluator) EvaluateRepo(controls *collector.RepoControls, repoPolicy *R
 
 	// Secret scanning
 	if repoPolicy.SecretScanning != nil {
-		if !MatchesException(controls.Repository, repoPolicy.SecretScanning.Exceptions) {
-			result := evaluateBoolPtrControl(
+		if MatchesException(controls.Repository, repoPolicy.SecretScanning.Exceptions) {
+			results = append(results, ruleResult("secret_scanning", []string{"repo.secret_scanning"},
+				repoPolicy.SecretScanning.Severity, compliance.OutcomeSkipped, loc))
+		} else {
+			results = append(results, evaluateBoolPtrControl(
 				"secret_scanning",
 				[]string{"repo.secret_scanning"},
 				controls.SecretScanning,
 				repoPolicy.SecretScanning,
 				loc,
-			)
-			results = append(results, result)
+			))
 		}
 	}
 
 	// Push protection
 	if repoPolicy.PushProtection != nil {
-		if !MatchesException(controls.Repository, repoPolicy.PushProtection.Exceptions) {
-			result := evaluateBoolPtrControl(
+		if MatchesException(controls.Repository, repoPolicy.PushProtection.Exceptions) {
+			results = append(results, ruleResult("push_protection", []string{"repo.push_protection"},
+				repoPolicy.PushProtection.Severity, compliance.OutcomeSkipped, loc))
+		} else {
+			results = append(results, evaluateBoolPtrControl(
 				"push_protection",
 				[]string{"repo.push_protection"},
 				controls.PushProtection,
 				repoPolicy.PushProtection,
 				loc,
-			)
-			results = append(results, result)
+			))
 		}
 	}
 
 	// Default workflow permissions
-	if repoPolicy.DefaultWorkflowPermissions != nil && controls.DefaultWorkflowPermissions != nil {
-		if !MatchesException(controls.Repository, repoPolicy.DefaultWorkflowPermissions.Exceptions) {
-			result := EvaluationResult{
-				ControlID:           "default_workflow_permissions",
-				AssociatedPolicyIDs: []string{"repo.default_workflow_permissions"},
-				Severity:            repoPolicy.DefaultWorkflowPermissions.Severity,
-				SeverityLevel:       repoPolicy.DefaultWorkflowPermissions.Severity.String(),
-				SeverityNumeric:     int(repoPolicy.DefaultWorkflowPermissions.Severity),
-				Location:            loc,
-				PolicySource:        "repo-policy",
-			}
-
+	if repoPolicy.DefaultWorkflowPermissions != nil {
+		switch {
+		case MatchesException(controls.Repository, repoPolicy.DefaultWorkflowPermissions.Exceptions):
+			results = append(results, ruleResult("default_workflow_permissions",
+				[]string{"repo.default_workflow_permissions"},
+				repoPolicy.DefaultWorkflowPermissions.Severity,
+				compliance.OutcomeSkipped, loc))
+		case controls.DefaultWorkflowPermissions == nil:
+			results = append(results, ruleResult("default_workflow_permissions",
+				[]string{"repo.default_workflow_permissions"},
+				repoPolicy.DefaultWorkflowPermissions.Severity,
+				compliance.OutcomeUnknown, loc))
+		default:
+			result := ruleResult("default_workflow_permissions",
+				[]string{"repo.default_workflow_permissions"},
+				repoPolicy.DefaultWorkflowPermissions.Severity,
+				compliance.OutcomePass, loc)
 			actualPerm := controls.DefaultWorkflowPermissions.Permissions
-
 			if !slices.Contains(repoPolicy.DefaultWorkflowPermissions.AllowedValues, actualPerm) {
-				result.Passed = false
+				result.Outcome = compliance.OutcomeFail
 				result.Expected = repoPolicy.DefaultWorkflowPermissions.AllowedValues
 				result.Actual = actualPerm
-			} else {
-				result.Passed = true
 			}
-
 			results = append(results, result)
 		}
 	}
 
-	// Fork PR workflow permissions
-	if repoPolicy.ForkPRWorkflowPermissions != nil && controls.ForkPRWorkflowPermissions != nil {
-		// Require approval for fork PR workflows
-		if repoPolicy.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows != nil {
-			result := evaluateForkPRBoolControl(
-				"fork_pr_require_approval",
-				[]string{"repo.fork_pr_workflow_permissions.require_approval"},
-				controls.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows,
-				repoPolicy.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows,
-				loc,
-			)
-			results = append(results, result)
+	// Fork PR workflow permissions.
+	// The parent object may be nil if the collector failed to fetch
+	// it; emit Unknown for each declared sub-rule in that case so the
+	// caller sees the policy was considered.
+	if repoPolicy.ForkPRWorkflowPermissions != nil {
+		forkRules := []struct {
+			rule      *BoolRule
+			controlID string
+			policyID  string
+			actual    *bool
+		}{
+			{repoPolicy.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows,
+				"fork_pr_require_approval", "repo.fork_pr_workflow_permissions.require_approval", nil},
+			{repoPolicy.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows,
+				"fork_pr_send_write_tokens", "repo.fork_pr_workflow_permissions.send_write_tokens", nil},
+			{repoPolicy.ForkPRWorkflowPermissions.SendSecretsAndVariables,
+				"fork_pr_send_secrets", "repo.fork_pr_workflow_permissions.send_secrets_and_variables", nil},
 		}
-
-		// Send write tokens
-		if repoPolicy.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows != nil {
-			result := evaluateForkPRBoolControl(
-				"fork_pr_send_write_tokens",
-				[]string{"repo.fork_pr_workflow_permissions.send_write_tokens"},
-				controls.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows,
-				repoPolicy.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows,
-				loc,
-			)
-			results = append(results, result)
+		if controls.ForkPRWorkflowPermissions != nil {
+			forkRules[0].actual = controls.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows
+			forkRules[1].actual = controls.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows
+			forkRules[2].actual = controls.ForkPRWorkflowPermissions.SendSecretsAndVariables
 		}
-
-		// Send secrets and variables
-		if repoPolicy.ForkPRWorkflowPermissions.SendSecretsAndVariables != nil {
-			result := evaluateForkPRBoolControl(
-				"fork_pr_send_secrets",
-				[]string{"repo.fork_pr_workflow_permissions.send_secrets_and_variables"},
-				controls.ForkPRWorkflowPermissions.SendSecretsAndVariables,
-				repoPolicy.ForkPRWorkflowPermissions.SendSecretsAndVariables,
-				loc,
-			)
-			results = append(results, result)
+		for _, fr := range forkRules {
+			if fr.rule == nil {
+				continue
+			}
+			if controls.ForkPRWorkflowPermissions == nil {
+				results = append(results, ruleResult(fr.controlID, []string{fr.policyID},
+					fr.rule.Severity, compliance.OutcomeUnknown, loc))
+				continue
+			}
+			results = append(results, evaluateForkPRBoolControl(
+				fr.controlID, []string{fr.policyID}, fr.actual, fr.rule, loc))
 		}
 	}
 
 	// SHA pinning required
-	if repoPolicy.SHAPinningRequired != nil && controls.ActionsPermissions != nil {
-		if !MatchesException(controls.Repository, repoPolicy.SHAPinningRequired.Exceptions) {
-			result := evaluateBoolPtrControl(
+	if repoPolicy.SHAPinningRequired != nil {
+		switch {
+		case MatchesException(controls.Repository, repoPolicy.SHAPinningRequired.Exceptions):
+			results = append(results, ruleResult("sha_pinning_required",
+				[]string{"repo.sha_pinning_required"},
+				repoPolicy.SHAPinningRequired.Severity,
+				compliance.OutcomeSkipped, loc))
+		case controls.ActionsPermissions == nil:
+			results = append(results, ruleResult("sha_pinning_required",
+				[]string{"repo.sha_pinning_required"},
+				repoPolicy.SHAPinningRequired.Severity,
+				compliance.OutcomeUnknown, loc))
+		default:
+			results = append(results, evaluateBoolPtrControl(
 				"sha_pinning_required",
 				[]string{"repo.sha_pinning_required"},
 				controls.ActionsPermissions.SHAPinningRequired,
 				repoPolicy.SHAPinningRequired,
 				loc,
-			)
-			results = append(results, result)
+			))
 		}
 	}
 
 	// CODEOWNERS
 	if repoPolicy.HasCodeowners != nil {
-		if !MatchesException(controls.Repository, repoPolicy.HasCodeowners.Exceptions) {
-			result := evaluateBoolPtrControl(
+		if MatchesException(controls.Repository, repoPolicy.HasCodeowners.Exceptions) {
+			results = append(results, ruleResult("has_codeowners",
+				[]string{"repo.has_codeowners"},
+				repoPolicy.HasCodeowners.Severity,
+				compliance.OutcomeSkipped, loc))
+		} else {
+			results = append(results, evaluateBoolPtrControl(
 				"has_codeowners",
 				[]string{"repo.has_codeowners"},
 				controls.HasCodeowners,
 				repoPolicy.HasCodeowners,
 				loc,
-			)
-			results = append(results, result)
+			))
 		}
 	}
 
 	// Rulesets count
 	if repoPolicy.Rulesets != nil {
-		if !MatchesException(controls.Repository, repoPolicy.Rulesets.Exceptions) {
-			result := EvaluationResult{
-				ControlID:           "rulesets",
-				AssociatedPolicyIDs: []string{"repo.rulesets"},
-				Severity:            repoPolicy.Rulesets.Severity,
-				SeverityLevel:       repoPolicy.Rulesets.Severity.String(),
-				SeverityNumeric:     int(repoPolicy.Rulesets.Severity),
-				Location:            loc,
-				PolicySource:        "repo-policy",
-			}
-
+		if MatchesException(controls.Repository, repoPolicy.Rulesets.Exceptions) {
+			results = append(results, ruleResult("rulesets", []string{"repo.rulesets"},
+				repoPolicy.Rulesets.Severity, compliance.OutcomeSkipped, loc))
+		} else {
+			result := ruleResult("rulesets", []string{"repo.rulesets"},
+				repoPolicy.Rulesets.Severity, compliance.OutcomePass, loc)
 			rulesetCount := len(controls.Rulesets)
 			if rulesetCount < repoPolicy.Rulesets.MinCount {
-				result.Passed = false
+				result.Outcome = compliance.OutcomeFail
 				result.Expected = repoPolicy.Rulesets.MinCount
 				result.Actual = rulesetCount
-			} else {
-				result.Passed = true
 			}
-
 			results = append(results, result)
 		}
 	}
@@ -302,38 +315,64 @@ func (e *Evaluator) EvaluateRepo(controls *collector.RepoControls, repoPolicy *R
 	// Alert thresholds
 	if repoPolicy.Alerts != nil {
 		// Secret scanning alerts
-		if repoPolicy.Alerts.SecretScanning != nil && controls.SecretScanningAlerts != nil {
-			result := EvaluationResult{
-				ControlID:           "secret_scanning_alerts",
-				AssociatedPolicyIDs: []string{"repo.alerts.secret_scanning"},
-				Severity:            repoPolicy.Alerts.SecretScanning.Severity,
-				SeverityLevel:       repoPolicy.Alerts.SecretScanning.Severity.String(),
-				SeverityNumeric:     int(repoPolicy.Alerts.SecretScanning.Severity),
-				Location:            loc,
-				PolicySource:        "repo-policy",
-			}
-
-			openCount := controls.SecretScanningAlerts.Open
-			maxAllowed := repoPolicy.Alerts.SecretScanning.MaxOpen
-
-			if openCount > maxAllowed {
-				result.Passed = false
-				result.Expected = fmt.Sprintf("≤ %d", maxAllowed)
-				result.Actual = openCount
+		if repoPolicy.Alerts.SecretScanning != nil {
+			if controls.SecretScanningAlerts == nil {
+				results = append(results, ruleResult("secret_scanning_alerts",
+					[]string{"repo.alerts.secret_scanning"},
+					repoPolicy.Alerts.SecretScanning.Severity,
+					compliance.OutcomeUnknown, loc))
 			} else {
-				result.Passed = true
+				result := ruleResult("secret_scanning_alerts",
+					[]string{"repo.alerts.secret_scanning"},
+					repoPolicy.Alerts.SecretScanning.Severity,
+					compliance.OutcomePass, loc)
+				openCount := controls.SecretScanningAlerts.Open
+				maxAllowed := repoPolicy.Alerts.SecretScanning.MaxOpen
+				if openCount > maxAllowed {
+					result.Outcome = compliance.OutcomeFail
+					result.Expected = fmt.Sprintf("≤ %d", maxAllowed)
+					result.Actual = openCount
+				}
+				results = append(results, result)
 			}
-
-			results = append(results, result)
 		}
 
 		// Dependabot alerts
-		if repoPolicy.Alerts.Dependabot != nil && controls.DependabotAlerts != nil {
-			results = append(results, evaluateDependabotAlerts(controls, repoPolicy.Alerts.Dependabot, loc)...)
+		if repoPolicy.Alerts.Dependabot != nil {
+			if controls.DependabotAlerts == nil {
+				// One Unknown result per declared Dependabot severity
+				// gate; absence of the parent control means we have no
+				// data for any of them.
+				results = append(results, ruleResult("dependabot_alerts",
+					[]string{"repo.alerts.dependabot"},
+					repoPolicy.Alerts.Dependabot.Severity,
+					compliance.OutcomeUnknown, loc))
+			} else {
+				results = append(results, evaluateDependabotAlerts(controls, repoPolicy.Alerts.Dependabot, loc)...)
+			}
 		}
 	}
 
 	return results
+}
+
+// ruleResult creates an EvaluationResult shell with severity fields
+// populated. Outcome and Expected/Actual are set by the caller.
+//
+// See docs/spec/evaluator.md §2 for the universal invariants this helper
+// enforces — particularly 2.1 (severity preservation), 2.5 (totality),
+// and 2.6 (closed severity domain).
+func ruleResult(controlID string, policyIDs []string, severity compliance.Severity, outcome compliance.Outcome, loc compliance.Location) EvaluationResult {
+	return EvaluationResult{
+		ControlID:           controlID,
+		AssociatedPolicyIDs: policyIDs,
+		Severity:            severity,
+		SeverityLevel:       severity.String(),
+		SeverityNumeric:     int(severity),
+		Outcome:             outcome,
+		Location:            loc,
+		PolicySource:        "repo-policy",
+	}
 }
 
 // evaluateBoolControl evaluates a boolean control (non-pointer).
@@ -349,47 +388,37 @@ func evaluateBoolControl(controlID string, policyIDs []string, actual bool, rule
 	}
 
 	if actual != rule.Required {
-		result.Passed = false
+		result.Outcome = compliance.OutcomeFail
 		result.Expected = rule.Required
 		result.Actual = actual
 	} else {
-		result.Passed = true
+		result.Outcome = compliance.OutcomePass
 	}
 
 	return result
 }
 
-// evaluateBoolPtrControl evaluates a boolean pointer control.
+// evaluateBoolPtrControl evaluates a *bool control.
+//
+// nil actual means the control could not be observed (permission denied or
+// feature unavailable) — Outcome is Unknown, and severity is preserved from
+// the policy. We do not collapse Unknown into Fail or downgrade severity:
+// an unobservable critical control is something an operator must triage,
+// not a "none"-level SARIF entry that GitHub Code Scanning hides.
+//
+// See docs/spec/evaluator.md §2 for the universal properties enforced here.
 func evaluateBoolPtrControl(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
-	result := EvaluationResult{
-		ControlID:           controlID,
-		AssociatedPolicyIDs: policyIDs,
-		Severity:            rule.Severity,
-		SeverityLevel:       rule.Severity.String(),
-		SeverityNumeric:     int(rule.Severity),
-		Location:            loc,
-		PolicySource:        "repo-policy",
-	}
-
-	//nolint:gocritic // ifElseChain: switch doesn't improve readability for nil checks
-	if actual == nil {
-		result.Passed = false
-		result.Severity = compliance.SeverityInfo
-		result.SeverityLevel = compliance.SeverityInfo.String()
-		result.SeverityNumeric = int(compliance.SeverityInfo)
-	} else if *actual != rule.Required {
-		result.Passed = false
-		result.Expected = rule.Required
-		result.Actual = *actual
-	} else {
-		result.Passed = true
-	}
-
-	return result
+	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc)
 }
 
-// evaluateForkPRBoolControl evaluates fork PR workflow boolean control.
+// evaluateForkPRBoolControl evaluates a fork-PR workflow *bool control.
+// Identical semantics to evaluateBoolPtrControl; the wrapper exists to
+// preserve the existing call sites until they migrate to a rule registry.
 func evaluateForkPRBoolControl(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
+	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc)
+}
+
+func evaluateOptionalBool(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
 	result := EvaluationResult{
 		ControlID:           controlID,
 		AssociatedPolicyIDs: policyIDs,
@@ -400,19 +429,15 @@ func evaluateForkPRBoolControl(controlID string, policyIDs []string, actual *boo
 		PolicySource:        "repo-policy",
 	}
 
-	// Fork PR settings might not be available for public repos
-	//nolint:gocritic // ifElseChain: switch doesn't improve readability for nil checks
-	if actual == nil {
-		result.Passed = false
-		result.Severity = compliance.SeverityInfo
-		result.SeverityLevel = compliance.SeverityInfo.String()
-		result.SeverityNumeric = int(compliance.SeverityInfo)
-	} else if *actual != rule.Required {
-		result.Passed = false
+	switch {
+	case actual == nil:
+		result.Outcome = compliance.OutcomeUnknown
+	case *actual != rule.Required:
+		result.Outcome = compliance.OutcomeFail
 		result.Expected = rule.Required
 		result.Actual = *actual
-	} else {
-		result.Passed = true
+	default:
+		result.Outcome = compliance.OutcomePass
 	}
 
 	return result
@@ -440,11 +465,11 @@ func evaluateDependabotAlerts(controls *collector.RepoControls, rule *Dependabot
 
 		criticalCount := *controls.DependabotAlerts.Severity.Critical
 		if criticalCount > rule.MaxOpenCritical {
-			result.Passed = false
+			result.Outcome = compliance.OutcomeFail
 			result.Expected = fmt.Sprintf("≤ %d", rule.MaxOpenCritical)
 			result.Actual = criticalCount
 		} else {
-			result.Passed = true
+			result.Outcome = compliance.OutcomePass
 		}
 
 		results = append(results, result)
@@ -464,11 +489,11 @@ func evaluateDependabotAlerts(controls *collector.RepoControls, rule *Dependabot
 
 		highCount := *controls.DependabotAlerts.Severity.High
 		if highCount > rule.MaxOpenHigh {
-			result.Passed = false
+			result.Outcome = compliance.OutcomeFail
 			result.Expected = fmt.Sprintf("≤ %d", rule.MaxOpenHigh)
 			result.Actual = highCount
 		} else {
-			result.Passed = true
+			result.Outcome = compliance.OutcomePass
 		}
 
 		results = append(results, result)

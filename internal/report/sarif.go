@@ -12,14 +12,13 @@ import (
 
 	"github.com/chainguard-sandbox/ghcompliance/internal/policy"
 	"github.com/chainguard-sandbox/ghcompliance/internal/version"
+	"github.com/chainguard-sandbox/ghcompliance/pkg/compliance"
 )
 
-// SARIF schema and documentation URLs.
+// SARIF schema URL.
 const (
 	// SchemaURL is the official OASIS SARIF 2.1.0 schema URL.
 	SchemaURL = "https://json.schemastore.org/sarif-2.1.0.json"
-	// DocsBaseURL is the base URL for rule documentation.
-	DocsBaseURL = "https://github.com/chainguard-sandbox/ghcompliance/blob/main/docs/rules"
 )
 
 // defaultRuleDescriptions provides human-readable descriptions for each rule.
@@ -102,9 +101,13 @@ type Description struct {
 }
 
 // Result is a set of findings for a rule.
+//
+// Kind defaults to "fail" when empty. "review" indicates the control could
+// not be observed and warrants human triage — distinct from a clean failure.
 type Result struct {
 	RuleID    string      `json:"ruleId,omitempty"`
 	RuleIndex int         `json:"ruleIndex,omitempty"`
+	Kind      string      `json:"kind,omitempty"`
 	Level     string      `json:"level,omitempty"`
 	Message   Description `json:"message"`
 	Locations []Location  `json:"locations,omitempty"`
@@ -155,13 +158,33 @@ func GenerateRepoSARIF(results []policy.EvaluationResult, pol *policy.Compliance
 	return GenerateSARIF(repoResults, pol)
 }
 
+// GenerateOrgSARIF generates a SARIF report containing only the
+// organization-level findings for the given org — results whose
+// Location.Organization matches and whose Location.Repository is
+// empty.
+//
+// The intent: upload this report to `<org>/.github` so org-wide
+// findings (2FA enforcement, default member permission, security
+// manager teams, etc.) surface in the same Security tab where
+// per-repo findings already appear. See internal/app/delivery.go
+// UploadOrgSARIF.
+func GenerateOrgSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy, org string) (*Log, error) {
+	orgResults := make([]policy.EvaluationResult, 0)
+	for _, result := range results {
+		if result.Location.Organization == org && result.Location.Repository == "" {
+			orgResults = append(orgResults, result)
+		}
+	}
+	return GenerateSARIF(orgResults, pol)
+}
+
 // GenerateSARIF converts evaluation results and policy into SARIF v2.1.0 format.
 func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy) (*Log, error) {
 	rules, ruleIndex := buildRulesFromPolicy(pol)
 
 	sarifResults := make([]Result, 0)
 	for _, result := range results {
-		if result.Passed {
+		if result.Outcome == compliance.OutcomePass {
 			continue
 		}
 
@@ -172,16 +195,25 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 			policyID = result.ControlID
 		}
 
-		var messageText string
-		if result.Expected == nil && result.Actual == nil {
-			messageText = fmt.Sprintf("Control '%s': data collection failed (insufficient permissions or feature not available)", result.ControlID)
-		} else {
+		var (
+			messageText string
+			kind        string
+		)
+		switch result.Outcome {
+		case compliance.OutcomeUnknown:
+			messageText = fmt.Sprintf("Control '%s': could not evaluate — insufficient permissions or feature not available. Manual review required.", result.ControlID)
+			kind = "review"
+		case compliance.OutcomeSkipped:
+			messageText = fmt.Sprintf("Control '%s': skipped (repository matched an exception pattern).", result.ControlID)
+			kind = "notApplicable"
+		default:
 			messageText = fmt.Sprintf("Control '%s' failed: expected %v, got %v", result.ControlID, result.Expected, result.Actual)
 		}
 
 		sarifResult := Result{
 			RuleID:    policyID,
 			RuleIndex: ruleIndex[policyID],
+			Kind:      kind,
 			Level:     result.Severity.ToSARIFLevel(),
 			Message:   Description{Text: messageText},
 		}
@@ -310,7 +342,6 @@ func buildRuleFromBoolPolicy(id, name string, rule *policy.BoolRule) Rule {
 			Text:     fmt.Sprintf("%s: %s", name, desc),
 			Markdown: fmt.Sprintf("**%s**\n\n%s", name, desc),
 		},
-		HelpURI: fmt.Sprintf("%s/%s.md", DocsBaseURL, id),
 		Properties: RuleTags{
 			Tags:     []string{"security", "github", "compliance"},
 			Severity: rule.Severity.String(),
@@ -328,7 +359,6 @@ func buildRuleFromStringPolicy(id, name string, rule *policy.StringRule) Rule {
 			Text:     fmt.Sprintf("%s: %s", name, desc),
 			Markdown: fmt.Sprintf("**%s**\n\n%s", name, desc),
 		},
-		HelpURI: fmt.Sprintf("%s/%s.md", DocsBaseURL, id),
 		Properties: RuleTags{
 			Tags:     []string{"security", "github", "compliance"},
 			Severity: rule.Severity.String(),
@@ -346,7 +376,6 @@ func buildRuleFromCountPolicy(id, name string, rule *policy.CountRule) Rule {
 			Text:     fmt.Sprintf("%s: %s", name, desc),
 			Markdown: fmt.Sprintf("**%s**\n\n%s", name, desc),
 		},
-		HelpURI: fmt.Sprintf("%s/%s.md", DocsBaseURL, id),
 		Properties: RuleTags{
 			Tags:     []string{"security", "github", "compliance"},
 			Severity: rule.Severity.String(),

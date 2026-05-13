@@ -1,7 +1,10 @@
 // Package compliance provides severity level handling for GitHub compliance checking.
 package compliance
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 var (
 	severityToString = map[Severity]string{
@@ -48,9 +51,21 @@ func (s Severity) ToSARIFLevel() string {
 }
 
 // ParseSeverity parses a severity string into a Severity value.
-func ParseSeverity(s string) Severity {
-	if sev, ok := stringToSeverity[strings.ToLower(s)]; ok {
-		return sev
+//
+// The input must be one of: "critical", "high", "medium", "low", "info",
+// or the alias "informational". Comparison is case-insensitive.
+//
+// An empty string or any unrecognized value returns an error. We do NOT
+// silently default to a "safe-looking" value — a compliance tool that
+// interprets typos as `medium` is a generator of false confidence. A
+// `serverity: critical` typo in a policy file must fail to load, not
+// silently downgrade to medium.
+func ParseSeverity(s string) (Severity, error) {
+	if s == "" {
+		return 0, fmt.Errorf("severity is required (one of: critical, high, medium, low, info)")
 	}
-	return SeverityMedium // Default to medium if unknown
+	if sev, ok := stringToSeverity[strings.ToLower(s)]; ok {
+		return sev, nil
+	}
+	return 0, fmt.Errorf("unknown severity %q (expected one of: critical, high, medium, low, info)", s)
 }
