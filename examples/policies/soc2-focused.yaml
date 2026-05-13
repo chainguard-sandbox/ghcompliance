@@ -1,0 +1,84 @@
+# SOC 2 Compliance Policy
+# Each rule's `message` field includes the SOC 2 Trust Service Criterion
+# it maps to. SOC 2 cross-references are carried in prose because the
+# v1alpha1 schema does not yet have a structured framework-mapping
+# field. (See examples/policies/comprehensive.yaml for the full schema.)
+apiVersion: ghcompliance/v1alpha1
+kind: CompliancePolicy
+metadata:
+  name: soc2-compliance
+  organization: your-org
+
+spec:
+  organization:
+    # CC6.1 - Logical and Physical Access Controls
+    two_factor_required:
+      required: true
+      severity: high
+      message: "SOC 2 CC6.1: Multi-factor authentication required for access controls"
+
+    # CC6.2 - Prior to Issuing System Credentials
+    default_member_permission:
+      allowed_values: ["read"]
+      severity: high
+      message: "SOC 2 CC6.2: Limit default permissions to enforce least privilege"
+
+    # CC6.6 - Logical Access - Security Manager Teams
+    security_manager_teams:
+      min_count: 1
+      severity: high
+      message: "SOC 2 CC6.6: Designate security managers for oversight"
+
+  repository:
+    # CC7.2 - System Monitoring - Secret Scanning
+    secret_scanning:
+      required: true
+      severity: critical
+      message: "SOC 2 CC7.2: Monitor for exposed credentials"
+
+    # CC7.2 - System Monitoring - Push Protection
+    push_protection:
+      required: true
+      severity: critical
+      message: "SOC 2 CC7.2: Prevent credential exposure at commit time"
+
+    # CC7.1 - Security Vulnerabilities - Dependabot
+    dependabot_alerts:
+      required: true
+      severity: high
+      message: "SOC 2 CC7.1: Identify and track security vulnerabilities"
+
+    # CC6.3 - Authorization - CODEOWNERS
+    has_codeowners:
+      required: true
+      severity: medium
+      message: "SOC 2 CC6.3: Enforce authorization through required reviewers"
+
+    # CC6.2 - Least Privilege - Workflow Permissions
+    default_workflow_permissions:
+      allowed_values: ["read"]
+      severity: high
+      message: "SOC 2 CC6.2: Restrict CI/CD permissions to minimum necessary"
+
+    # CC6.1 - Access Controls - Fork PR Protection
+    fork_pr_workflow_permissions:
+      require_approval_for_fork_pr_workflows:
+        required: true
+        severity: critical
+        message: "SOC 2 CC6.1: Require approval for external contributor workflows"
+
+      send_write_tokens_to_workflows:
+        required: false
+        severity: critical
+        message: "SOC 2 CC6.2: Prevent privilege escalation through fork PRs"
+
+      send_secrets_and_variables:
+        required: false
+        severity: critical
+        message: "SOC 2 CC6.7: Protect secrets from unauthorized access"
+
+    # CC8.1 - Change Management - Rulesets
+    rulesets:
+      min_count: 1
+      severity: high
+      message: "SOC 2 CC8.1: Enforce change control through branch protection"

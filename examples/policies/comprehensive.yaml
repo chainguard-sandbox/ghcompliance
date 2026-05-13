@@ -1,29 +1,29 @@
 # Comprehensive compliance policy - all available controls
-# Use this as a reference for building your own policies
+# Use this as a reference for building your own policies.
 apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
   name: comprehensive-security
-  description: "Complete policy showing all available compliance controls"
+  organization: your-org
 
 spec:
   # Organization-level security controls
   organization:
     # Two-factor authentication (2FA)
     two_factor_required:
-      expected: true
+      required: true
       severity: high
       message: "2FA required for all organization members to prevent unauthorized access"
 
     # Default repository permissions for members
     default_member_permission:
-      expected: "read"  # Options: read, write, admin, none
+      allowed_values: ["read"]   # also accepts: none, write, admin
       severity: medium
       message: "Restrict default permissions to read-only to follow principle of least privilege"
 
-    # Security manager teams
+    # Security manager teams (count rule)
     security_manager_teams:
-      min: 1
+      min_count: 1
       severity: medium
       message: "At least one security manager team should be designated for security oversight"
 
@@ -31,37 +31,37 @@ spec:
   repository:
     # Secret scanning
     secret_scanning:
-      expected: true
+      required: true
       severity: high
       message: "Secret scanning must be enabled to detect exposed credentials"
 
     # Push protection
     push_protection:
-      expected: true
+      required: true
       severity: high
       message: "Push protection prevents secrets from being committed"
 
     # Dependabot alerts
     dependabot_alerts:
-      expected: true
+      required: true
       severity: medium
       message: "Dependabot alerts identify vulnerable dependencies"
 
     # CODEOWNERS file
     has_codeowners:
-      expected: true
+      required: true
       severity: low
       message: "CODEOWNERS file ensures domain experts review relevant changes"
 
     # SHA pinning for GitHub Actions
     sha_pinning_required:
-      expected: true
+      required: true
       severity: high
       message: "GitHub Actions must require SHA pinning to prevent action substitution attacks"
 
     # Default workflow permissions
     default_workflow_permissions:
-      expected: "read"  # Options: read, write
+      allowed_values: ["read"]   # restrict to read-only; "write" is also accepted as a value
       severity: medium
       message: "Workflows should have read-only permissions by default"
 
@@ -69,24 +69,24 @@ spec:
     fork_pr_workflow_permissions:
       # Require approval before running workflows from forks
       require_approval_for_fork_pr_workflows:
-        expected: true
+        required: true
         severity: high
         message: "Fork PR workflows must require approval to prevent malicious code execution"
 
       # Don't send write tokens to fork PR workflows
       send_write_tokens_to_workflows:
-        expected: false
+        required: false
         severity: high
         message: "Fork PRs must not receive write tokens"
 
       # Don't send secrets to fork PR workflows
       send_secrets_and_variables:
-        expected: false
+        required: false
         severity: critical
         message: "Fork PRs must not receive secrets to prevent credential exposure"
 
-    # Repository rulesets (modern branch protection)
+    # Repository rulesets (modern branch protection) - count rule
     rulesets:
-      min: 1
+      min_count: 1
       severity: medium
       message: "At least one ruleset should be configured for branch protection"

@@ -44,7 +44,7 @@ The inventory command captures point-in-time snapshots of GitHub settings for au
 
 ```yaml
 # examples/policies/org-defaults.yaml
-apiVersion: github.com/chainguard-sandbox/ghcompliance/v1alpha1
+apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
   name: my-org-defaults
