@@ -1,7 +1,7 @@
 ---
 # Repository-specific policy override
 # Placed in repo: .github/compliance.yaml
-apiVersion: github.com/chainguard-sandbox/ghcompliance/v1alpha1
+apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicyOverride
 metadata:
   name: special-repo-overrides

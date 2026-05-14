@@ -1,7 +1,7 @@
 ---
 # Organization-level default policy
 # Applies to all repos unless overridden
-apiVersion: github.com/chainguard-sandbox/ghcompliance/v1alpha1
+apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
   name: chainguard-dev-defaults

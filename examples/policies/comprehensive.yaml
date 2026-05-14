@@ -1,6 +1,6 @@
 # Comprehensive compliance policy - all available controls
 # Use this as a reference for building your own policies
-apiVersion: compliance.chainguard.dev/v1alpha1
+apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
   name: comprehensive-security
