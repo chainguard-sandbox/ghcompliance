@@ -18,7 +18,8 @@ behavior must either satisfy these invariants or amend them here first.
 
 1.2. The evaluator produces a slice of `policy.EvaluationResult`. Each result
 carries an `Outcome` of `OutcomePass`, `OutcomeFail`, or `OutcomeUnknown`.
-The three values are mutually exclusive and exhaustive.
+The four values are mutually exclusive and exhaustive: `Pass`, `Fail`,
+`Unknown`, `Skipped`. See §2.5 for their semantics.
 
 1.3. The Outcome carries the operational meaning:
 
@@ -84,7 +85,7 @@ declared org-policy fields) and `EvaluateRepo` (`TestProperty_Totality`,
 or `RepoPolicy` in `policy.go` without a matching evaluator branch
 fails one of these tests by name.
 
-2.7. **Schema denotes parsability, not admissibility.** The JSON
+2.6. **Schema denotes parsability, not admissibility.** The JSON
 Schema at `schemas/policy-v1alpha1.json` is *generated* from the Go
 struct definitions (`make schema`) and describes what `yaml.Unmarshal`
 accepts in strict mode: structural shape, required fields, the closed
@@ -106,7 +107,7 @@ See also `internal/policy/policy.go` `LoadPolicy` docstring for the
 strict-decoder rationale and `tools/gen-schema/main.go` for the
 generator.
 
-2.6. **Severity domain is closed at policy-load.** Every rule severity
+2.7. **Severity domain is closed at policy-load.** Every rule severity
 field in a policy file must be one of `critical`, `high`, `medium`,
 `low`, or `info` (case-insensitive; `informational` is accepted as an
 alias for `info`). Unknown values — including typos like `ciritcal` and

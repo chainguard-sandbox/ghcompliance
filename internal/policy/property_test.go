@@ -251,9 +251,13 @@ func TestProperty_OrgTotality(t *testing.T) {
 	}
 
 	results := e.EvaluateOrg(controls)
-	const wantCount = 12
+	// Reflection-derived count: when a new field is added to OrgPolicy
+	// in policy.go, this number changes automatically — the test fails
+	// loudly until the evaluator branch is added. A hardcoded constant
+	// would silently agree with stale code.
+	wantCount := reflect.TypeFor[OrgPolicy]().NumField()
 	if len(results) != wantCount {
-		t.Errorf("totality violation: got %d results, want %d (one per declared OrgPolicy rule)",
+		t.Errorf("totality violation: got %d results, want %d (one per declared OrgPolicy field)",
 			len(results), wantCount)
 	}
 

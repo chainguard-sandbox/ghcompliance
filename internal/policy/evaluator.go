@@ -37,6 +37,13 @@ func NewEvaluator(policy *CompliancePolicy) *Evaluator {
 }
 
 // EvaluateOrg evaluates organization-level controls against policy.
+//
+// When the collector marked the scan as failed (base API call did not
+// return data), every declared rule produces OutcomeUnknown rather
+// than running against zero-valued controls. Otherwise a 403 on
+// Organizations.Get would yield false OutcomeFail for any rule
+// requiring true (TwoFactorRequired, the new-repo-default toggles,
+// etc.) — silent false-positive findings from a failed scan.
 func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationResult {
 	if e.policy.Spec.Organization == nil {
 		return nil
@@ -45,6 +52,13 @@ func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationRes
 	var results []EvaluationResult
 	orgPolicy := e.policy.Spec.Organization
 	loc := compliance.Location{Organization: controls.Organization}
+
+	// Short-circuit on failed scan: emit Unknown per declared rule.
+	// Severity is preserved from the policy — an unobservable critical
+	// org control is still critical, just with kind:"review" in SARIF.
+	if controls.CollectionMeta != nil && controls.CollectionMeta.ScanStatus == collector.ScanStatusFailed {
+		return emitUnknownForOrg(orgPolicy, loc)
+	}
 
 	// Two factor required
 	if orgPolicy.TwoFactorRequired != nil {
@@ -527,6 +541,81 @@ func ruleResult(controlID string, policyIDs []string, severity compliance.Severi
 		PolicySource:        "repo-policy",
 	}
 }
+
+// emitUnknownForOrg produces one OutcomeUnknown result per declared
+// OrgPolicy field, used when the collector reports ScanStatusFailed
+// so no rule emits a false-positive Fail from zero-valued controls.
+// PolicySource is "org-default" for every result.
+//
+// If a future contributor adds a field to OrgPolicy in policy.go,
+// adding a branch here keeps the failed-scan path in sync. The
+// totality property test would otherwise miss the new field on the
+// failed-scan branch.
+func emitUnknownForOrg(orgPolicy *OrgPolicy, loc compliance.Location) []EvaluationResult {
+	var out []EvaluationResult
+	add := func(rule interface{ severity() compliance.Severity }, controlID, policyID string) {
+		out = append(out, EvaluationResult{
+			ControlID:           controlID,
+			AssociatedPolicyIDs: []string{policyID},
+			Severity:            rule.severity(),
+			SeverityLevel:       rule.severity().String(),
+			SeverityNumeric:     int(rule.severity()),
+			Outcome:             compliance.OutcomeUnknown,
+			Location:            loc,
+			PolicySource:        "org-default",
+		})
+	}
+	// Anonymous adapter — every *Rule embeds a Severity field; expose
+	// it through a unified interface for the helper.
+	boolWrap := func(r *BoolRule) sevHolder { return sevHolder{r.Severity} }
+	strWrap := func(r *StringRule) sevHolder { return sevHolder{r.Severity} }
+	cntWrap := func(r *CountRule) sevHolder { return sevHolder{r.Severity} }
+
+	if orgPolicy.TwoFactorRequired != nil {
+		add(boolWrap(orgPolicy.TwoFactorRequired), "two_factor_required", "org.two_factor_required")
+	}
+	if orgPolicy.DefaultMemberPermission != nil {
+		add(strWrap(orgPolicy.DefaultMemberPermission), "default_member_permission", "org.default_member_permission")
+	}
+	if orgPolicy.MemberCanCreateRepos != nil {
+		add(boolWrap(orgPolicy.MemberCanCreateRepos), "member_can_create_repos", "org.member_can_create_repos")
+	}
+	if orgPolicy.MemberCanForkPrivateRepos != nil {
+		add(boolWrap(orgPolicy.MemberCanForkPrivateRepos), "member_can_fork_private_repos", "org.member_can_fork_private_repos")
+	}
+	if orgPolicy.SecurityManagerTeams != nil {
+		add(cntWrap(orgPolicy.SecurityManagerTeams), "security_manager_teams", "org.security_manager_teams")
+	}
+	if orgPolicy.SecretScanningEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.SecretScanningEnabledForNewRepos), "secret_scanning_enabled_for_new_repos", "org.secret_scanning_enabled_for_new_repos")
+	}
+	if orgPolicy.SecretScanningPushProtectionEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.SecretScanningPushProtectionEnabledForNewRepos), "secret_scanning_push_protection_enabled_for_new_repos", "org.secret_scanning_push_protection_enabled_for_new_repos")
+	}
+	if orgPolicy.DependabotAlertsEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.DependabotAlertsEnabledForNewRepos), "dependabot_alerts_enabled_for_new_repos", "org.dependabot_alerts_enabled_for_new_repos")
+	}
+	if orgPolicy.DependabotSecurityUpdatesEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.DependabotSecurityUpdatesEnabledForNewRepos), "dependabot_security_updates_enabled_for_new_repos", "org.dependabot_security_updates_enabled_for_new_repos")
+	}
+	if orgPolicy.DependencyGraphEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.DependencyGraphEnabledForNewRepos), "dependency_graph_enabled_for_new_repos", "org.dependency_graph_enabled_for_new_repos")
+	}
+	if orgPolicy.AdvancedSecurityEnabledForNewRepos != nil {
+		add(boolWrap(orgPolicy.AdvancedSecurityEnabledForNewRepos), "advanced_security_enabled_for_new_repos", "org.advanced_security_enabled_for_new_repos")
+	}
+	if orgPolicy.WebCommitSignoffRequired != nil {
+		add(boolWrap(orgPolicy.WebCommitSignoffRequired), "web_commit_signoff_required", "org.web_commit_signoff_required")
+	}
+	return out
+}
+
+// sevHolder satisfies the anonymous "has severity" interface used
+// by emitUnknownForOrg. Existence is justified only by the
+// rule-type-erased iteration above.
+type sevHolder struct{ s compliance.Severity }
+
+func (h sevHolder) severity() compliance.Severity { return h.s }
 
 // evaluateBoolControl evaluates a boolean control (non-pointer).
 func evaluateBoolControl(controlID string, policyIDs []string, actual bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
