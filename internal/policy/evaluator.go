@@ -725,7 +725,7 @@ func evaluateDependabotAlerts(controls *collector.RepoControls, rule *Dependabot
 		buckets[3].count = observedSeverity.Low
 	}
 
-	var results []EvaluationResult
+	results := make([]EvaluationResult, 0, len(buckets))
 	for _, b := range buckets {
 		if b.max == nil {
 			continue // threshold not declared in policy — rule not applicable
