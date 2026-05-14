@@ -62,6 +62,7 @@ func TestProperty_SeverityPreservation(t *testing.T) {
 						actual,
 						rule,
 						compliance.Location{Organization: "org"},
+						"repo-policy",
 					)
 
 					if got.Severity != sev {
@@ -99,6 +100,7 @@ func TestProperty_ExpectedActualLocality(t *testing.T) {
 				actual,
 				rule,
 				compliance.Location{Organization: "org"},
+				"repo-policy",
 			)
 
 			hasExpected := got.Expected != nil
@@ -189,6 +191,7 @@ func TestProperty_NoSilentDowngrade(t *testing.T) {
 		nil,
 		rule,
 		compliance.Location{Organization: "org"},
+		"repo-policy",
 	)
 	if got.Outcome != compliance.OutcomeUnknown {
 		t.Fatalf("nil actual must produce Unknown, got %q", got.Outcome)
@@ -198,6 +201,85 @@ func TestProperty_NoSilentDowngrade(t *testing.T) {
 	}
 	if got.Severity != compliance.SeverityCritical {
 		t.Errorf("severity = %v, want Critical", got.Severity)
+	}
+}
+
+// TestProperty_OrgTotality enforces §2.5 totality for OrgPolicy: every
+// declared org-policy field produces exactly one EvaluationResult. The
+// regression this guards against is the review finding that 7 of 12
+// declared OrgPolicy fields were parsed by LoadPolicy but silently
+// dropped by EvaluateOrg — a silent-false-pass identical in class to
+// the panel-driven fixes that produced this PR.
+//
+// If a future contributor adds a field to OrgPolicy in policy.go but
+// forgets the matching branch in EvaluateOrg, this test fails by name.
+func TestProperty_OrgTotality(t *testing.T) {
+	t.Parallel()
+
+	trueP := true
+	orgPolicy := &OrgPolicy{
+		TwoFactorRequired:                              &BoolRule{Required: true, Severity: compliance.SeverityCritical},
+		DefaultMemberPermission:                        &StringRule{AllowedValues: []string{"read"}, Severity: compliance.SeverityHigh},
+		MemberCanCreateRepos:                           &BoolRule{Required: false, Severity: compliance.SeverityMedium},
+		MemberCanForkPrivateRepos:                      &BoolRule{Required: false, Severity: compliance.SeverityMedium},
+		SecurityManagerTeams:                           &CountRule{MinCount: 1, Severity: compliance.SeverityHigh},
+		SecretScanningEnabledForNewRepos:               &BoolRule{Required: true, Severity: compliance.SeverityCritical},
+		SecretScanningPushProtectionEnabledForNewRepos: &BoolRule{Required: true, Severity: compliance.SeverityCritical},
+		DependabotAlertsEnabledForNewRepos:             &BoolRule{Required: true, Severity: compliance.SeverityHigh},
+		DependabotSecurityUpdatesEnabledForNewRepos:    &BoolRule{Required: true, Severity: compliance.SeverityHigh},
+		DependencyGraphEnabledForNewRepos:              &BoolRule{Required: true, Severity: compliance.SeverityMedium},
+		AdvancedSecurityEnabledForNewRepos:             &BoolRule{Required: true, Severity: compliance.SeverityMedium},
+		WebCommitSignoffRequired:                       &BoolRule{Required: true, Severity: compliance.SeverityLow},
+	}
+	pol := &CompliancePolicy{Spec: PolicySpec{Organization: orgPolicy}}
+	e := NewEvaluator(pol)
+
+	controls := &collector.OrgControls{
+		Organization:                                   "org",
+		TwoFactorRequired:                              true,
+		DefaultMemberPermission:                        "read",
+		MemberCanCreateRepos:                           false,
+		MemberCanForkPrivateRepos:                      &trueP,
+		SecurityManagerTeams:                           []string{"sec"},
+		SecretScanningEnabledForNewRepos:               true,
+		SecretScanningPushProtectionEnabledForNewRepos: true,
+		DependabotAlertsEnabledForNewRepos:             true,
+		DependabotSecurityUpdatesEnabledForNewRepos:    true,
+		DependencyGraphEnabledForNewRepos:              &trueP,
+		AdvancedSecurityEnabledForNewRepos:             &trueP,
+		WebCommitSignoffRequired:                       &trueP,
+	}
+
+	results := e.EvaluateOrg(controls)
+	const wantCount = 12
+	if len(results) != wantCount {
+		t.Errorf("totality violation: got %d results, want %d (one per declared OrgPolicy rule)",
+			len(results), wantCount)
+	}
+
+	// Every result must name a distinct control ID.
+	seen := make(map[string]bool)
+	for _, r := range results {
+		if seen[r.ControlID] {
+			t.Errorf("rule %q produced more than one result", r.ControlID)
+		}
+		seen[r.ControlID] = true
+	}
+	expected := []string{
+		"two_factor_required", "default_member_permission", "member_can_create_repos",
+		"member_can_fork_private_repos", "security_manager_teams",
+		"secret_scanning_enabled_for_new_repos",
+		"secret_scanning_push_protection_enabled_for_new_repos",
+		"dependabot_alerts_enabled_for_new_repos",
+		"dependabot_security_updates_enabled_for_new_repos",
+		"dependency_graph_enabled_for_new_repos",
+		"advanced_security_enabled_for_new_repos",
+		"web_commit_signoff_required",
+	}
+	for _, id := range expected {
+		if !seen[id] {
+			t.Errorf("declared rule %q produced no result — totality violation", id)
+		}
 	}
 }
 

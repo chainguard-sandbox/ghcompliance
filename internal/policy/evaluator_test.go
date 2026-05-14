@@ -67,6 +67,7 @@ func TestEvaluateOptionalBool_Outcomes(t *testing.T) {
 				tc.actual,
 				rule,
 				compliance.Location{Organization: "org"},
+				"repo-policy",
 			)
 
 			if got.Outcome != tc.wantOutcome {

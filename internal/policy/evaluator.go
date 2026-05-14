@@ -140,6 +140,75 @@ func (e *Evaluator) EvaluateOrg(controls *collector.OrgControls) []EvaluationRes
 		results = append(results, result)
 	}
 
+	// Member-permission and remaining new-repo-defaults rules.
+	// Concrete bool controls evaluate directly; *bool controls go through
+	// evaluateBoolPtrControl so a nil observation produces OutcomeUnknown
+	// rather than silently passing as false. Spec §2.5: every declared
+	// org-policy rule emits exactly one result.
+	if orgPolicy.MemberCanCreateRepos != nil {
+		results = append(results, evaluateBoolControl(
+			"member_can_create_repos",
+			[]string{"org.member_can_create_repos"},
+			controls.MemberCanCreateRepos,
+			orgPolicy.MemberCanCreateRepos,
+			loc,
+		))
+	}
+	if orgPolicy.MemberCanForkPrivateRepos != nil {
+		results = append(results, evaluateOrgBoolPtrControl(
+			"member_can_fork_private_repos",
+			[]string{"org.member_can_fork_private_repos"},
+			controls.MemberCanForkPrivateRepos,
+			orgPolicy.MemberCanForkPrivateRepos,
+			loc,
+		))
+	}
+	if orgPolicy.DependabotAlertsEnabledForNewRepos != nil {
+		results = append(results, evaluateBoolControl(
+			"dependabot_alerts_enabled_for_new_repos",
+			[]string{"org.dependabot_alerts_enabled_for_new_repos"},
+			controls.DependabotAlertsEnabledForNewRepos,
+			orgPolicy.DependabotAlertsEnabledForNewRepos,
+			loc,
+		))
+	}
+	if orgPolicy.DependabotSecurityUpdatesEnabledForNewRepos != nil {
+		results = append(results, evaluateBoolControl(
+			"dependabot_security_updates_enabled_for_new_repos",
+			[]string{"org.dependabot_security_updates_enabled_for_new_repos"},
+			controls.DependabotSecurityUpdatesEnabledForNewRepos,
+			orgPolicy.DependabotSecurityUpdatesEnabledForNewRepos,
+			loc,
+		))
+	}
+	if orgPolicy.DependencyGraphEnabledForNewRepos != nil {
+		results = append(results, evaluateOrgBoolPtrControl(
+			"dependency_graph_enabled_for_new_repos",
+			[]string{"org.dependency_graph_enabled_for_new_repos"},
+			controls.DependencyGraphEnabledForNewRepos,
+			orgPolicy.DependencyGraphEnabledForNewRepos,
+			loc,
+		))
+	}
+	if orgPolicy.AdvancedSecurityEnabledForNewRepos != nil {
+		results = append(results, evaluateOrgBoolPtrControl(
+			"advanced_security_enabled_for_new_repos",
+			[]string{"org.advanced_security_enabled_for_new_repos"},
+			controls.AdvancedSecurityEnabledForNewRepos,
+			orgPolicy.AdvancedSecurityEnabledForNewRepos,
+			loc,
+		))
+	}
+	if orgPolicy.WebCommitSignoffRequired != nil {
+		results = append(results, evaluateOrgBoolPtrControl(
+			"web_commit_signoff_required",
+			[]string{"org.web_commit_signoff_required"},
+			controls.WebCommitSignoffRequired,
+			orgPolicy.WebCommitSignoffRequired,
+			loc,
+		))
+	}
+
 	return results
 }
 
@@ -337,19 +406,103 @@ func (e *Evaluator) EvaluateRepo(controls *collector.RepoControls, repoPolicy *R
 			}
 		}
 
-		// Dependabot alerts
+		// Dependabot alerts — evaluateDependabotAlerts handles the
+		// per-threshold Unknown case when controls.DependabotAlerts or
+		// its Severity sub-struct are nil.
 		if repoPolicy.Alerts.Dependabot != nil {
-			if controls.DependabotAlerts == nil {
-				// One Unknown result per declared Dependabot severity
-				// gate; absence of the parent control means we have no
-				// data for any of them.
-				results = append(results, ruleResult("dependabot_alerts",
-					[]string{"repo.alerts.dependabot"},
-					repoPolicy.Alerts.Dependabot.Severity,
-					compliance.OutcomeUnknown, loc))
-			} else {
-				results = append(results, evaluateDependabotAlerts(controls, repoPolicy.Alerts.Dependabot, loc)...)
+			results = append(results, evaluateDependabotAlerts(controls, repoPolicy.Alerts.Dependabot, loc)...)
+		}
+	}
+
+	// Additional *BoolRule fields on RepoPolicy. Each declared rule
+	// emits one result regardless of observation state, per §2.5.
+	if repoPolicy.DependabotAlerts != nil {
+		results = append(results, evaluateBoolPtrControl(
+			"dependabot_alerts",
+			[]string{"repo.dependabot_alerts"},
+			controls.DependabotAlertsEnabled,
+			repoPolicy.DependabotAlerts,
+			loc,
+		))
+	}
+	if repoPolicy.AdvancedSecurity != nil {
+		results = append(results, evaluateBoolPtrControl(
+			"advanced_security",
+			[]string{"repo.advanced_security"},
+			controls.AdvancedSecurity,
+			repoPolicy.AdvancedSecurity,
+			loc,
+		))
+	}
+	if repoPolicy.WebCommitSignoff != nil {
+		results = append(results, evaluateBoolPtrControl(
+			"web_commit_signoff",
+			[]string{"repo.web_commit_signoff"},
+			controls.WebCommitSignoffRequired,
+			repoPolicy.WebCommitSignoff,
+			loc,
+		))
+	}
+
+	// BranchProtection sub-rules. Same pattern as ForkPRWorkflowPermissions:
+	// when the parent object is declared but controls.BranchProtection is
+	// nil, emit Unknown for each declared sub-rule so totality holds.
+	if repoPolicy.BranchProtection != nil {
+		bp := repoPolicy.BranchProtection
+		var observed *collector.BranchProtection
+		if controls.BranchProtection != nil {
+			observed = controls.BranchProtection
+		}
+
+		if bp.RequiredApprovingReviewCount != nil {
+			result := ruleResult("branch_protection_required_approving_review_count",
+				[]string{"repo.branch_protection.required_approving_review_count"},
+				bp.RequiredApprovingReviewCount.Severity, compliance.OutcomeUnknown, loc)
+			if observed != nil && observed.RequiredApprovingReviewCount != nil {
+				count := *observed.RequiredApprovingReviewCount
+				if count < bp.RequiredApprovingReviewCount.MinCount {
+					result.Outcome = compliance.OutcomeFail
+					result.Expected = bp.RequiredApprovingReviewCount.MinCount
+					result.Actual = count
+				} else {
+					result.Outcome = compliance.OutcomePass
+				}
 			}
+			results = append(results, result)
+		}
+		bpBoolRules := []struct {
+			rule      *BoolRule
+			controlID string
+			policyID  string
+			actual    *bool
+		}{
+			{bp.RequireCodeOwnerReviews, "branch_protection_require_code_owner_reviews",
+				"repo.branch_protection.require_code_owner_reviews", nil},
+			{bp.DismissStaleReviews, "branch_protection_dismiss_stale_reviews",
+				"repo.branch_protection.dismiss_stale_reviews", nil},
+			{bp.EnforceAdmins, "branch_protection_enforce_admins",
+				"repo.branch_protection.enforce_admins", nil},
+			{bp.RequireLinearHistory, "branch_protection_require_linear_history",
+				"repo.branch_protection.require_linear_history", nil},
+			{bp.AllowForcePushes, "branch_protection_allow_force_pushes",
+				"repo.branch_protection.allow_force_pushes", nil},
+			{bp.AllowDeletions, "branch_protection_allow_deletions",
+				"repo.branch_protection.allow_deletions", nil},
+		}
+		if observed != nil {
+			bpBoolRules[0].actual = observed.RequireCodeOwnerReviews
+			bpBoolRules[1].actual = observed.DismissStaleReviews
+			bpBoolRules[2].actual = observed.EnforceAdmins
+			bpBoolRules[3].actual = observed.RequireLinearHistory
+			bpBoolRules[4].actual = observed.AllowForcePushes
+			bpBoolRules[5].actual = observed.AllowDeletions
+		}
+		for _, br := range bpBoolRules {
+			if br.rule == nil {
+				continue
+			}
+			results = append(results, evaluateBoolPtrControl(
+				br.controlID, []string{br.policyID}, br.actual, br.rule, loc))
 		}
 	}
 
@@ -398,7 +551,7 @@ func evaluateBoolControl(controlID string, policyIDs []string, actual bool, rule
 	return result
 }
 
-// evaluateBoolPtrControl evaluates a *bool control.
+// evaluateBoolPtrControl evaluates a *bool control under a repo policy.
 //
 // nil actual means the control could not be observed (permission denied or
 // feature unavailable) — Outcome is Unknown, and severity is preserved from
@@ -408,17 +561,25 @@ func evaluateBoolControl(controlID string, policyIDs []string, actual bool, rule
 //
 // See docs/spec/evaluator.md §2 for the universal properties enforced here.
 func evaluateBoolPtrControl(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
-	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc)
+	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc, "repo-policy")
+}
+
+// evaluateOrgBoolPtrControl evaluates a *bool control under an org policy.
+// Same semantics as evaluateBoolPtrControl but with the "org-default"
+// PolicySource so downstream consumers can distinguish org-wide rules
+// from repo-scoped ones.
+func evaluateOrgBoolPtrControl(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
+	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc, "org-default")
 }
 
 // evaluateForkPRBoolControl evaluates a fork-PR workflow *bool control.
 // Identical semantics to evaluateBoolPtrControl; the wrapper exists to
 // preserve the existing call sites until they migrate to a rule registry.
 func evaluateForkPRBoolControl(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
-	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc)
+	return evaluateOptionalBool(controlID, policyIDs, actual, rule, loc, "repo-policy")
 }
 
-func evaluateOptionalBool(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location) EvaluationResult {
+func evaluateOptionalBool(controlID string, policyIDs []string, actual *bool, rule *BoolRule, loc compliance.Location, source string) EvaluationResult {
 	result := EvaluationResult{
 		ControlID:           controlID,
 		AssociatedPolicyIDs: policyIDs,
@@ -426,7 +587,7 @@ func evaluateOptionalBool(controlID string, policyIDs []string, actual *bool, ru
 		SeverityLevel:       rule.Severity.String(),
 		SeverityNumeric:     int(rule.Severity),
 		Location:            loc,
-		PolicySource:        "repo-policy",
+		PolicySource:        source,
 	}
 
 	switch {
@@ -444,60 +605,54 @@ func evaluateOptionalBool(controlID string, policyIDs []string, actual *bool, ru
 }
 
 // evaluateDependabotAlerts evaluates Dependabot alert thresholds.
+//
+// A declared threshold field (e.g. MaxOpenCritical non-nil) ALWAYS
+// produces exactly one result, per §2.5 totality. If the threshold is
+// set but the alert count is unobservable (Severity.Critical nil), the
+// result is OutcomeUnknown — the rule was considered and could not be
+// evaluated, not silently skipped.
 func evaluateDependabotAlerts(controls *collector.RepoControls, rule *DependabotAlertThreshold, loc compliance.Location) []EvaluationResult {
+	type bucket struct {
+		controlID string
+		policyID  string
+		max       *int // policy threshold (nil = not declared)
+		count     *int // observed alert count (nil = unobservable)
+	}
+	var observedSeverity *collector.DependabotAlertSeverity
+	if controls.DependabotAlerts != nil {
+		observedSeverity = controls.DependabotAlerts.Severity
+	}
+
+	buckets := []bucket{
+		{"dependabot_alerts_critical", "repo.alerts.dependabot.critical", rule.MaxOpenCritical, nil},
+		{"dependabot_alerts_high", "repo.alerts.dependabot.high", rule.MaxOpenHigh, nil},
+		{"dependabot_alerts_medium", "repo.alerts.dependabot.medium", rule.MaxOpenMedium, nil},
+		{"dependabot_alerts_low", "repo.alerts.dependabot.low", rule.MaxOpenLow, nil},
+	}
+	if observedSeverity != nil {
+		buckets[0].count = observedSeverity.Critical
+		buckets[1].count = observedSeverity.High
+		buckets[2].count = observedSeverity.Medium
+		buckets[3].count = observedSeverity.Low
+	}
+
 	var results []EvaluationResult
-
-	if controls.DependabotAlerts.Severity == nil {
-		return results
-	}
-
-	// Check critical alerts
-	if rule.MaxOpenCritical >= 0 && controls.DependabotAlerts.Severity.Critical != nil {
-		result := EvaluationResult{
-			ControlID:           "dependabot_alerts_critical",
-			AssociatedPolicyIDs: []string{"repo.alerts.dependabot.critical"},
-			Severity:            rule.Severity,
-			SeverityLevel:       rule.Severity.String(),
-			SeverityNumeric:     int(rule.Severity),
-			Location:            loc,
-			PolicySource:        "repo-policy",
+	for _, b := range buckets {
+		if b.max == nil {
+			continue // threshold not declared in policy — rule not applicable
 		}
-
-		criticalCount := *controls.DependabotAlerts.Severity.Critical
-		if criticalCount > rule.MaxOpenCritical {
-			result.Outcome = compliance.OutcomeFail
-			result.Expected = fmt.Sprintf("≤ %d", rule.MaxOpenCritical)
-			result.Actual = criticalCount
-		} else {
-			result.Outcome = compliance.OutcomePass
+		result := ruleResult(b.controlID, []string{b.policyID},
+			rule.Severity, compliance.OutcomeUnknown, loc)
+		if b.count != nil {
+			if *b.count > *b.max {
+				result.Outcome = compliance.OutcomeFail
+				result.Expected = fmt.Sprintf("≤ %d", *b.max)
+				result.Actual = *b.count
+			} else {
+				result.Outcome = compliance.OutcomePass
+			}
 		}
-
 		results = append(results, result)
 	}
-
-	// Check high alerts
-	if rule.MaxOpenHigh >= 0 && controls.DependabotAlerts.Severity.High != nil {
-		result := EvaluationResult{
-			ControlID:           "dependabot_alerts_high",
-			AssociatedPolicyIDs: []string{"repo.alerts.dependabot.high"},
-			Severity:            rule.Severity,
-			SeverityLevel:       rule.Severity.String(),
-			SeverityNumeric:     int(rule.Severity),
-			Location:            loc,
-			PolicySource:        "repo-policy",
-		}
-
-		highCount := *controls.DependabotAlerts.Severity.High
-		if highCount > rule.MaxOpenHigh {
-			result.Outcome = compliance.OutcomeFail
-			result.Expected = fmt.Sprintf("≤ %d", rule.MaxOpenHigh)
-			result.Actual = highCount
-		} else {
-			result.Outcome = compliance.OutcomePass
-		}
-
-		results = append(results, result)
-	}
-
 	return results
 }

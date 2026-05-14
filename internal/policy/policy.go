@@ -152,11 +152,17 @@ type AlertThreshold struct {
 }
 
 // DependabotAlertThreshold defines maximum allowed Dependabot alerts by severity.
+//
+// Threshold fields are *int so that "field omitted in YAML" is
+// distinguishable from "max_open_critical: 0" (which means strict —
+// zero critical alerts permitted). A bare int defaulted-to-zero
+// would silently enforce a zero-alert policy on every severity the
+// operator forgot to set.
 type DependabotAlertThreshold struct {
-	MaxOpenCritical int                 `yaml:"max_open_critical,omitempty"`
-	MaxOpenHigh     int                 `yaml:"max_open_high,omitempty"`
-	MaxOpenMedium   int                 `yaml:"max_open_medium,omitempty"`
-	MaxOpenLow      int                 `yaml:"max_open_low,omitempty"`
+	MaxOpenCritical *int                `yaml:"max_open_critical,omitempty"`
+	MaxOpenHigh     *int                `yaml:"max_open_high,omitempty"`
+	MaxOpenMedium   *int                `yaml:"max_open_medium,omitempty"`
+	MaxOpenLow      *int                `yaml:"max_open_low,omitempty"`
 	Severity        compliance.Severity `yaml:"-"`
 	SeverityStr     string              `yaml:"severity"`
 	Message         string              `yaml:"message,omitempty"`

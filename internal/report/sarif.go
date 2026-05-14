@@ -210,11 +210,20 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 			messageText = fmt.Sprintf("Control '%s' failed: expected %v, got %v", result.ControlID, result.Expected, result.Actual)
 		}
 
+		// Per SARIF 2.1.0 §3.27.9: when kind is "notApplicable", level
+		// SHALL be "none" or absent. A critical-severity rule matched by
+		// an exception is not a finding — it's an audit-trail entry —
+		// so emitting `level: "error"` would violate the spec and
+		// pollute Code Scanning's severity counts.
+		level := result.Severity.ToSARIFLevel()
+		if kind == "notApplicable" {
+			level = "none"
+		}
 		sarifResult := Result{
 			RuleID:    policyID,
 			RuleIndex: ruleIndex[policyID],
 			Kind:      kind,
-			Level:     result.Severity.ToSARIFLevel(),
+			Level:     level,
 			Message:   Description{Text: messageText},
 		}
 

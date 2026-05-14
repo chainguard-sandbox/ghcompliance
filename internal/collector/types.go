@@ -68,15 +68,20 @@ type OrgControls struct {
 	MemberCanInviteCollaborators bool   `json:"member_can_invite_collaborators"`
 	MemberCanCreatePages         *bool  `json:"member_can_create_pages,omitempty"`
 
-	// Security defaults for new repos
+	// Security defaults for new repos.
+	// Concrete bool fields below are presumed always-observable per the
+	// invariant in this file: a *bool nil means unobservable; a concrete
+	// bool means observed. `omitempty` is NOT used on the concrete bools
+	// — a JSON-absent field is reserved for "not collected", not for
+	// "observed false."
 	TwoFactorRequired                              bool     `json:"two_factor_required"`
 	WebCommitSignoffRequired                       *bool    `json:"web_commit_signoff_required,omitempty"`
 	AdvancedSecurityEnabledForNewRepos             *bool    `json:"advanced_security_enabled_for_new_repos,omitempty"`
-	DependabotAlertsEnabledForNewRepos             bool     `json:"dependabot_alerts_enabled_for_new_repos,omitempty"`
-	DependabotSecurityUpdatesEnabledForNewRepos    bool     `json:"dependabot_security_updates_enabled_for_new_repos,omitempty"`
+	DependabotAlertsEnabledForNewRepos             bool     `json:"dependabot_alerts_enabled_for_new_repos"`
+	DependabotSecurityUpdatesEnabledForNewRepos    bool     `json:"dependabot_security_updates_enabled_for_new_repos"`
 	DependencyGraphEnabledForNewRepos              *bool    `json:"dependency_graph_enabled_for_new_repos,omitempty"`
-	SecretScanningEnabledForNewRepos               bool     `json:"secret_scanning_enabled_for_new_repos,omitempty"`
-	SecretScanningPushProtectionEnabledForNewRepos bool     `json:"secret_scanning_push_protection_enabled_for_new_repos,omitempty"`
+	SecretScanningEnabledForNewRepos               bool     `json:"secret_scanning_enabled_for_new_repos"`
+	SecretScanningPushProtectionEnabledForNewRepos bool     `json:"secret_scanning_push_protection_enabled_for_new_repos"`
 	SecretScanningValidityChecksEnabled            *bool    `json:"secret_scanning_validity_checks_enabled,omitempty"`
 	SecurityManagerTeams                           []string `json:"security_manager_teams,omitempty"`
 

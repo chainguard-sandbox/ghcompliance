@@ -59,22 +59,30 @@ mechanism by which an observation gap may affect a result. No code path
 substitutes `SeverityInfo` (or any other value) for the policy's stated
 severity when an observation is missing.
 
-2.5. **Totality.** For every policy rule that is reachable for a given
-repository — meaning the rule is declared in the policy and no
-higher-level exclusion applies — the evaluator produces exactly one
-`EvaluationResult`. There are no silent absences. The result's
-`Outcome` distinguishes the four meaningful states:
+2.5. **Totality.** For every policy rule reachable in the policy —
+both `OrgPolicy` fields evaluated by `EvaluateOrg` and `RepoPolicy`
+fields (including `BranchProtection` and `Alerts.Dependabot`
+sub-rules) evaluated by `EvaluateRepo` — the evaluator produces
+exactly one `EvaluationResult`. There are no silent absences. The
+result's `Outcome` distinguishes the four meaningful states:
 
-| `Outcome` | When | SARIF kind |
-| --- | --- | --- |
-| `Pass`    | the control was observed and satisfies the rule | (filtered) |
-| `Fail`    | the control was observed and violates the rule  | (default — `fail`) |
-| `Unknown` | the parent control object was not collected     | `review` |
-| `Skipped` | the repository matched an exception pattern     | `notApplicable` |
+| `Outcome` | When | SARIF kind | SARIF level |
+| --- | --- | --- | --- |
+| `Pass`    | the control was observed and satisfies the rule | (filtered) | n/a |
+| `Fail`    | the control was observed and violates the rule  | (default — `fail`) | from rule severity |
+| `Unknown` | the parent control object was not collected     | `review` | from rule severity |
+| `Skipped` | the repository matched an exception pattern     | `notApplicable` | `none` (per SARIF 2.1.0 §3.27.9) |
 
 A consumer can therefore compute, from the policy alone, the exact set
 of `ControlID` values that must appear in the results — there is no
 implicit "absence means N/A" semantics. Absence is forbidden.
+
+Property tests in `internal/policy/property_test.go` enforce this for
+both `EvaluateOrg` (`TestProperty_OrgTotality` — exercises all 12
+declared org-policy fields) and `EvaluateRepo` (`TestProperty_Totality`,
+`TestProperty_Totality_OutcomesByCase`). Adding a field to `OrgPolicy`
+or `RepoPolicy` in `policy.go` without a matching evaluator branch
+fails one of these tests by name.
 
 2.7. **Schema denotes parsability, not admissibility.** The JSON
 Schema at `schemas/policy-v1alpha1.json` is *generated* from the Go
