@@ -140,6 +140,22 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 			wantWarnings: 0,
 		},
 		{
+			name: "sha pinning enabled",
+			response: &github.ActionsPermissionsRepository{
+				Enabled:            github.Ptr(true),
+				AllowedActions:     github.Ptr("selected"),
+				SHAPinningRequired: github.Ptr(true),
+			},
+			statusCode: 200,
+			wantPerms: &ActionsPermissions{
+				Enabled:            github.Ptr(true),
+				AllowedActions:     github.Ptr("selected"),
+				SHAPinningRequired: github.Ptr(true),
+			},
+			wantOK:       true,
+			wantWarnings: 0,
+		},
+		{
 			name:         "permission denied",
 			response:     nil,
 			statusCode:   403,
@@ -185,6 +201,9 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 				}
 				if !comparePtrStringWrapper(result.AllowedActions, tt.wantPerms.AllowedActions) {
 					t.Errorf("AllowedActions = %v, want %v", result.AllowedActions, tt.wantPerms.AllowedActions)
+				}
+				if !compareBoolPtr(result.SHAPinningRequired, tt.wantPerms.SHAPinningRequired) {
+					t.Errorf("SHAPinningRequired = %v, want %v", result.SHAPinningRequired, tt.wantPerms.SHAPinningRequired)
 				}
 			}
 		})

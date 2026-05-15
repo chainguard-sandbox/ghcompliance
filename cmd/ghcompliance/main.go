@@ -306,11 +306,11 @@ Examples:
 
 			// Build OrgScan structure for consistent output format
 			scan := &collector.OrgScan{
-				CollectedAt:  time.Now().UTC().Truncate(time.Second),
-				Version:      version.Version,
-				GitCommit:    version.GitCommit,
-				Organization: firstOrg,
-				Repositories: make(map[string]*collector.RepoControls),
+				ScanStartedAt: time.Now().UTC().Truncate(time.Second),
+				Version:       version.Version,
+				GitCommit:     version.GitCommit,
+				Organization:  firstOrg,
+				Repositories:  make(map[string]*collector.RepoControls),
 			}
 
 			// Collect org settings once
@@ -341,6 +341,7 @@ Examples:
 				scan.Repositories[repo] = controls
 			}
 
+			scan.ScanCompletedAt = time.Now().UTC().Truncate(time.Second)
 			if err := outputJSON(scan); err != nil {
 				fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
 				os.Exit(1)

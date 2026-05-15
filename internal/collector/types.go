@@ -3,15 +3,27 @@ package collector
 
 import "time"
 
+// ScanStatus is a closed enumeration of collection outcomes.
+// See docs/spec/collector.md §2.5 for the contract.
+type ScanStatus string
+
+const (
+	ScanStatusComplete ScanStatus = "complete"
+	ScanStatusPartial  ScanStatus = "partial"
+	ScanStatusFailed   ScanStatus = "failed"
+)
+
 // CollectionMetadata contains information about the collection process.
+//
+// Historically this struct also declared FieldsCollected, FieldsAttempted,
+// CompletenessRatio, and APICallsMade — none of which was ever written.
+// They were removed as part of invariant I2: a structurally-always-zero
+// metric is a lie in waiting. If a completeness signal becomes valuable,
+// add it with the producer wired in at the same commit.
 type CollectionMetadata struct {
-	ScanStatus        string              `json:"scan_status"` // "complete", "partial", "failed"
-	DurationMS        int64               `json:"duration_ms"`
-	APICallsMade      int                 `json:"api_calls_made,omitempty"`
-	FieldsCollected   int                 `json:"fields_collected"`
-	FieldsAttempted   int                 `json:"fields_attempted"`
-	CompletenessRatio float64             `json:"completeness_ratio"`
-	Warnings          []CollectionWarning `json:"warnings,omitempty"`
+	ScanStatus ScanStatus          `json:"scan_status"`
+	DurationMS int64               `json:"duration_ms"`
+	Warnings   []CollectionWarning `json:"warnings,omitempty"`
 }
 
 // CollectionWarning represents a non-fatal issue during collection.
@@ -20,6 +32,19 @@ type CollectionWarning struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 }
+
+// Invariant for *bool fields throughout this file:
+//
+//	A *bool field is nil iff the control could not be observed
+//	(permission denied, feature unavailable, or API error).
+//	A non-nil pointer is a fact: the value reflects the live GitHub setting.
+//
+// This invariant is what the policy evaluator relies on to distinguish
+// OutcomeFail (observed and violating) from OutcomeUnknown (could not observe).
+// Concrete bool fields below — e.g. TwoFactorRequired, MemberCanCreateRepos —
+// are presumed always observable; collector code MUST NOT silently fall back
+// to the zero value if the underlying API call fails. Convert to *bool before
+// adding to a policy rule rather than recording a false negative.
 
 // OrgControls represents organization-level security and configuration settings.
 // Uses pointer fields with omitempty tags to distinguish between "explicitly false"
@@ -43,15 +68,20 @@ type OrgControls struct {
 	MemberCanInviteCollaborators bool   `json:"member_can_invite_collaborators"`
 	MemberCanCreatePages         *bool  `json:"member_can_create_pages,omitempty"`
 
-	// Security defaults for new repos
+	// Security defaults for new repos.
+	// Concrete bool fields below are presumed always-observable per the
+	// invariant in this file: a *bool nil means unobservable; a concrete
+	// bool means observed. `omitempty` is NOT used on the concrete bools
+	// — a JSON-absent field is reserved for "not collected", not for
+	// "observed false."
 	TwoFactorRequired                              bool     `json:"two_factor_required"`
 	WebCommitSignoffRequired                       *bool    `json:"web_commit_signoff_required,omitempty"`
 	AdvancedSecurityEnabledForNewRepos             *bool    `json:"advanced_security_enabled_for_new_repos,omitempty"`
-	DependabotAlertsEnabledForNewRepos             bool     `json:"dependabot_alerts_enabled_for_new_repos,omitempty"`
-	DependabotSecurityUpdatesEnabledForNewRepos    bool     `json:"dependabot_security_updates_enabled_for_new_repos,omitempty"`
+	DependabotAlertsEnabledForNewRepos             bool     `json:"dependabot_alerts_enabled_for_new_repos"`
+	DependabotSecurityUpdatesEnabledForNewRepos    bool     `json:"dependabot_security_updates_enabled_for_new_repos"`
 	DependencyGraphEnabledForNewRepos              *bool    `json:"dependency_graph_enabled_for_new_repos,omitempty"`
-	SecretScanningEnabledForNewRepos               bool     `json:"secret_scanning_enabled_for_new_repos,omitempty"`
-	SecretScanningPushProtectionEnabledForNewRepos bool     `json:"secret_scanning_push_protection_enabled_for_new_repos,omitempty"`
+	SecretScanningEnabledForNewRepos               bool     `json:"secret_scanning_enabled_for_new_repos"`
+	SecretScanningPushProtectionEnabledForNewRepos bool     `json:"secret_scanning_push_protection_enabled_for_new_repos"`
 	SecretScanningValidityChecksEnabled            *bool    `json:"secret_scanning_validity_checks_enabled,omitempty"`
 	SecurityManagerTeams                           []string `json:"security_manager_teams,omitempty"`
 
@@ -64,6 +94,10 @@ type OrgControls struct {
 	GitHubApps                 []string                    `json:"github_apps,omitempty"`
 	CodeSecurityConfigurations []CodeSecurityConfiguration `json:"code_security_configurations,omitempty"`
 	RepositoryRulesets         []Ruleset                   `json:"repository_rulesets,omitempty"`
+
+	// Fine-grained personal access tokens (requires org owner)
+	PersonalAccessTokens      []FineGrainedPAT `json:"personal_access_tokens,omitempty"`
+	PersonalAccessTokensCount *int             `json:"personal_access_tokens_count,omitempty"`
 }
 
 // OrgActionsPermissions represents organization-wide GitHub Actions permissions.
@@ -137,8 +171,9 @@ type WorkflowPermissions struct {
 
 // ActionsPermissions represents which actions are allowed to run.
 type ActionsPermissions struct {
-	Enabled        *bool   `json:"enabled,omitempty"`
-	AllowedActions *string `json:"allowed_actions,omitempty"`
+	Enabled            *bool   `json:"enabled,omitempty"`
+	AllowedActions     *string `json:"allowed_actions,omitempty"`
+	SHAPinningRequired *bool   `json:"sha_pinning_required,omitempty"`
 }
 
 // ForkPRWorkflowPermissions represents fork PR workflow security settings.
@@ -264,4 +299,24 @@ type Environment struct {
 	DeploymentBranchPolicy *string `json:"deployment_branch_policy,omitempty"` // protected_branches, custom, all
 	PreventSelfReview      *bool   `json:"prevent_self_review,omitempty"`
 	CustomBranchPolicies   *bool   `json:"custom_branch_policies,omitempty"`
+}
+
+// FineGrainedPAT represents a fine-grained personal access token approved for the org.
+type FineGrainedPAT struct {
+	ID                  int64                      `json:"id"`
+	TokenName           string                     `json:"token_name"`
+	Owner               string                     `json:"owner"`
+	RepositorySelection string                     `json:"repository_selection"` // none, all, subset
+	TokenExpired        bool                       `json:"token_expired"`
+	TokenExpiresAt      string                     `json:"token_expires_at,omitempty"`
+	TokenLastUsedAt     string                     `json:"token_last_used_at,omitempty"`
+	AccessGrantedAt     string                     `json:"access_granted_at,omitempty"`
+	Permissions         *FineGrainedPATPermissions `json:"permissions,omitempty"`
+}
+
+// FineGrainedPATPermissions represents the permission scopes of a fine-grained PAT.
+type FineGrainedPATPermissions struct {
+	Org   map[string]string `json:"organization,omitempty"`
+	Repo  map[string]string `json:"repository,omitempty"`
+	Other map[string]string `json:"other,omitempty"`
 }

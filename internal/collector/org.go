@@ -11,6 +11,25 @@ import (
 	"github.com/chainguard-sandbox/ghcompliance/internal/version"
 )
 
+// finalizeScanStatus sets meta.ScanStatus from the accumulated warnings.
+// If hardFailure is true, the status is ScanStatusFailed regardless of
+// warnings — reserved for when the base API call did not return data,
+// leaving the controls struct empty.
+//
+// See docs/spec/collector.md §2.5. The closed set of values lives on
+// the ScanStatus named type in types.go so the compiler refuses any
+// literal outside the enumeration.
+func finalizeScanStatus(meta *CollectionMetadata, hardFailure bool) {
+	switch {
+	case hardFailure:
+		meta.ScanStatus = ScanStatusFailed
+	case len(meta.Warnings) > 0:
+		meta.ScanStatus = ScanStatusPartial
+	default:
+		meta.ScanStatus = ScanStatusComplete
+	}
+}
+
 // addWarning adds a warning to collection metadata.
 func addWarning(meta *CollectionMetadata, code, field, message string) {
 	meta.Warnings = append(meta.Warnings, CollectionWarning{
@@ -51,8 +70,9 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		GitCommit:    version.GitCommit,
 		Organization: org,
 		CollectionMeta: &CollectionMetadata{
-			ScanStatus: "complete",
-			Warnings:   []CollectionWarning{},
+			// ScanStatus is finalized at function exit by finalizeScanStatus;
+			// keep the slice initialized so JSON marshals consistently.
+			Warnings: []CollectionWarning{},
 		},
 	}
 
@@ -64,6 +84,10 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 				"org", org,
 				"status", resp.StatusCode,
 			)
+			addWarning(controls.CollectionMeta, "PERMISSION_DENIED", "organization",
+				fmt.Sprintf("HTTP %d on Organizations.Get: %v", resp.StatusCode, err))
+			finalizeScanStatus(controls.CollectionMeta, true)
+			controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 			return controls, nil // Return empty controls
 		}
 		return nil, err
@@ -137,9 +161,17 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.RepositoryRulesets = rulesets
 	}
 
+	// Fine-grained personal access tokens (requires org owner)
+	if pats, ok := tryListOrgFineGrainedPATs(ctx, client, org, controls.CollectionMeta); ok {
+		controls.PersonalAccessTokens = pats
+		count := len(pats)
+		controls.PersonalAccessTokensCount = &count
+	}
+
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
-	// TODO: Track fields_collected, fields_attempted, api_calls_made
+	finalizeScanStatus(controls.CollectionMeta, false)
+	// TODO: Track fields_collected, fields_attempted, api_calls_made (I2)
 
 	return controls, nil
 }
@@ -529,6 +561,58 @@ func extractRulesetDetails(rs *github.RepositoryRuleset, source string) Ruleset 
 	}
 
 	return ruleset
+}
+
+// tryListOrgFineGrainedPATs lists fine-grained personal access tokens approved for the org.
+// Requires org owner role — returns (nil, false) with a warning if permission denied.
+func tryListOrgFineGrainedPATs(ctx context.Context, client *github.Client, org string, meta *CollectionMetadata) ([]FineGrainedPAT, bool) {
+	var result []FineGrainedPAT
+	opts := &github.ListFineGrainedPATOptions{
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+
+	for {
+		pats, resp, err := client.Organizations.ListFineGrainedPersonalAccessTokens(ctx, org, opts)
+		if handleAPIError(resp, err, "org_personal_access_tokens", meta) {
+			return nil, false
+		}
+
+		for _, pat := range pats {
+			token := FineGrainedPAT{
+				ID:                  pat.GetID(),
+				TokenName:           pat.GetTokenName(),
+				RepositorySelection: pat.GetRepositorySelection(),
+				TokenExpired:        pat.GetTokenExpired(),
+			}
+			if pat.Owner != nil {
+				token.Owner = pat.Owner.GetLogin()
+			}
+			if !pat.GetTokenExpiresAt().IsZero() {
+				token.TokenExpiresAt = pat.GetTokenExpiresAt().Format("2006-01-02T15:04:05Z")
+			}
+			if !pat.GetTokenLastUsedAt().IsZero() {
+				token.TokenLastUsedAt = pat.GetTokenLastUsedAt().Format("2006-01-02T15:04:05Z")
+			}
+			if !pat.GetAccessGrantedAt().IsZero() {
+				token.AccessGrantedAt = pat.GetAccessGrantedAt().Format("2006-01-02T15:04:05Z")
+			}
+			if perms := pat.GetPermissions(); perms != nil {
+				token.Permissions = &FineGrainedPATPermissions{
+					Org:   perms.GetOrg(),
+					Repo:  perms.GetRepo(),
+					Other: perms.GetOther(),
+				}
+			}
+			result = append(result, token)
+		}
+
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		setPaginationNextPage(opts, resp.NextPage)
+	}
+
+	return result, true
 }
 
 // getTarget safely extracts the target value.

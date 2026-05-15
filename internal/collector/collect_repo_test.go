@@ -165,9 +165,10 @@ func TestCollectRepo(t *testing.T) {
 			if result.CollectionMeta == nil {
 				t.Error("Expected CollectionMeta to be set")
 			}
-			// DurationMS only set for successful collection (not for early returns)
-			if !tt.hasError && result.CollectionMeta.DurationMS == 0 {
-				t.Error("Expected DurationMS to be > 0 for successful collection")
+			// DurationMS is always set (>= 0); on fast machines the elapsed
+			// time may round to 0ms, so assert non-negative rather than positive.
+			if result.CollectionMeta.DurationMS < 0 {
+				t.Errorf("DurationMS = %d, want >= 0", result.CollectionMeta.DurationMS)
 			}
 		})
 	}

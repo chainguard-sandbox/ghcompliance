@@ -2,6 +2,7 @@
 package policy
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"regexp"
@@ -13,7 +14,15 @@ import (
 
 const (
 	// PolicyAPIVersion is the supported policy API version.
-	PolicyAPIVersion = "github.com/chainguard-sandbox/ghcompliance/v1alpha1"
+	//
+	// Kubernetes-style namespace identifier (compare `apps/v1`). The
+	// string is a stable label, not a URL — no domain claim, nothing
+	// to resolve, nothing to break on repo rename or fork. Bump to v1
+	// when the schema stabilizes.
+	//
+	// The human-readable schema reference is a separate concern; see
+	// docs/spec/ for current invariants and field documentation.
+	PolicyAPIVersion = "ghcompliance/v1alpha1"
 
 	// KindCompliancePolicy is the kind for org-level default policies.
 	KindCompliancePolicy = "CompliancePolicy"
@@ -73,6 +82,7 @@ type RepoPolicy struct {
 	WebCommitSignoff           *BoolRule             `yaml:"web_commit_signoff,omitempty"`
 	HasCodeowners              *BoolRule             `yaml:"has_codeowners,omitempty"`
 	DefaultWorkflowPermissions *StringRule           `yaml:"default_workflow_permissions,omitempty"`
+	SHAPinningRequired         *BoolRule             `yaml:"sha_pinning_required,omitempty"`
 	ForkPRWorkflowPermissions  *ForkPRWorkflowRule   `yaml:"fork_pr_workflow_permissions,omitempty"`
 	BranchProtection           *BranchProtectionRule `yaml:"branch_protection,omitempty"`
 	Rulesets                   *CountRule            `yaml:"rulesets,omitempty"`
@@ -142,11 +152,17 @@ type AlertThreshold struct {
 }
 
 // DependabotAlertThreshold defines maximum allowed Dependabot alerts by severity.
+//
+// Threshold fields are *int so that "field omitted in YAML" is
+// distinguishable from "max_open_critical: 0" (which means strict —
+// zero critical alerts permitted). A bare int defaulted-to-zero
+// would silently enforce a zero-alert policy on every severity the
+// operator forgot to set.
 type DependabotAlertThreshold struct {
-	MaxOpenCritical int                 `yaml:"max_open_critical,omitempty"`
-	MaxOpenHigh     int                 `yaml:"max_open_high,omitempty"`
-	MaxOpenMedium   int                 `yaml:"max_open_medium,omitempty"`
-	MaxOpenLow      int                 `yaml:"max_open_low,omitempty"`
+	MaxOpenCritical *int                `yaml:"max_open_critical,omitempty"`
+	MaxOpenHigh     *int                `yaml:"max_open_high,omitempty"`
+	MaxOpenMedium   *int                `yaml:"max_open_medium,omitempty"`
+	MaxOpenLow      *int                `yaml:"max_open_low,omitempty"`
 	Severity        compliance.Severity `yaml:"-"`
 	SeverityStr     string              `yaml:"severity"`
 	Message         string              `yaml:"message,omitempty"`
@@ -159,14 +175,23 @@ type Exception struct {
 }
 
 // LoadPolicy loads a policy from a YAML file.
+//
+// The decoder runs in strict mode (KnownFields(true)). Unknown YAML
+// keys produce a parse error rather than being silently dropped. This
+// closes the cross-gauge consistency gap the panel review flagged:
+// a typoed field name (`expected:` for `required:`, `min:` for
+// `min_count:`, etc.) now fails loud at load time instead of parsing
+// into a zero-value with subtly wrong semantics.
 func LoadPolicy(path string) (*CompliancePolicy, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: trusted policy file path from admin
 	if err != nil {
 		return nil, fmt.Errorf("failed to read policy file: %w", err)
 	}
 
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
 	var policy CompliancePolicy
-	if err := yaml.Unmarshal(data, &policy); err != nil {
+	if err := dec.Decode(&policy); err != nil {
 		return nil, fmt.Errorf("failed to parse policy YAML: %w", err)
 	}
 
@@ -202,113 +227,147 @@ func parseSeverities(policy *CompliancePolicy) error {
 	return nil
 }
 
+// parseRuleSeverity parses src into *dst, attributing failures to name.
+// Returns nil if src parses cleanly; an error naming the rule otherwise.
+// Callers MUST nil-check the surrounding rule pointer before calling.
+func parseRuleSeverity(src string, dst *compliance.Severity, name string) error {
+	sev, err := compliance.ParseSeverity(src)
+	if err != nil {
+		return fmt.Errorf("rule %q: %w", name, err)
+	}
+	*dst = sev
+	return nil
+}
+
 // parseOrgPolicySeverities parses organization policy severities.
+// Unknown or empty severity strings cause LoadPolicy to fail loudly —
+// see docs/spec/evaluator.md and the ParseSeverity docstring for why.
 func parseOrgPolicySeverities(org *OrgPolicy) error {
-	if org.TwoFactorRequired != nil {
-		org.TwoFactorRequired.Severity = compliance.ParseSeverity(org.TwoFactorRequired.SeverityStr)
+	rules := []struct {
+		rule *BoolRule
+		name string
+	}{
+		{org.TwoFactorRequired, "org.two_factor_required"},
+		{org.MemberCanCreateRepos, "org.member_can_create_repos"},
+		{org.MemberCanForkPrivateRepos, "org.member_can_fork_private_repos"},
+		{org.SecretScanningEnabledForNewRepos, "org.secret_scanning_enabled_for_new_repos"},
+		{org.SecretScanningPushProtectionEnabledForNewRepos, "org.secret_scanning_push_protection_enabled_for_new_repos"},
+		{org.DependabotAlertsEnabledForNewRepos, "org.dependabot_alerts_enabled_for_new_repos"},
+		{org.DependabotSecurityUpdatesEnabledForNewRepos, "org.dependabot_security_updates_enabled_for_new_repos"},
+		{org.DependencyGraphEnabledForNewRepos, "org.dependency_graph_enabled_for_new_repos"},
+		{org.AdvancedSecurityEnabledForNewRepos, "org.advanced_security_enabled_for_new_repos"},
+		{org.WebCommitSignoffRequired, "org.web_commit_signoff_required"},
+	}
+	for _, r := range rules {
+		if r.rule == nil {
+			continue
+		}
+		if err := parseRuleSeverity(r.rule.SeverityStr, &r.rule.Severity, r.name); err != nil {
+			return err
+		}
 	}
 	if org.DefaultMemberPermission != nil {
-		org.DefaultMemberPermission.Severity = compliance.ParseSeverity(org.DefaultMemberPermission.SeverityStr)
-	}
-	if org.MemberCanCreateRepos != nil {
-		org.MemberCanCreateRepos.Severity = compliance.ParseSeverity(org.MemberCanCreateRepos.SeverityStr)
-	}
-	if org.MemberCanForkPrivateRepos != nil {
-		org.MemberCanForkPrivateRepos.Severity = compliance.ParseSeverity(org.MemberCanForkPrivateRepos.SeverityStr)
+		if err := parseRuleSeverity(org.DefaultMemberPermission.SeverityStr, &org.DefaultMemberPermission.Severity, "org.default_member_permission"); err != nil {
+			return err
+		}
 	}
 	if org.SecurityManagerTeams != nil {
-		org.SecurityManagerTeams.Severity = compliance.ParseSeverity(org.SecurityManagerTeams.SeverityStr)
-	}
-	if org.SecretScanningEnabledForNewRepos != nil {
-		org.SecretScanningEnabledForNewRepos.Severity = compliance.ParseSeverity(org.SecretScanningEnabledForNewRepos.SeverityStr)
-	}
-	if org.SecretScanningPushProtectionEnabledForNewRepos != nil {
-		org.SecretScanningPushProtectionEnabledForNewRepos.Severity = compliance.ParseSeverity(org.SecretScanningPushProtectionEnabledForNewRepos.SeverityStr)
-	}
-	if org.DependabotAlertsEnabledForNewRepos != nil {
-		org.DependabotAlertsEnabledForNewRepos.Severity = compliance.ParseSeverity(org.DependabotAlertsEnabledForNewRepos.SeverityStr)
-	}
-	if org.DependabotSecurityUpdatesEnabledForNewRepos != nil {
-		org.DependabotSecurityUpdatesEnabledForNewRepos.Severity = compliance.ParseSeverity(org.DependabotSecurityUpdatesEnabledForNewRepos.SeverityStr)
-	}
-	if org.DependencyGraphEnabledForNewRepos != nil {
-		org.DependencyGraphEnabledForNewRepos.Severity = compliance.ParseSeverity(org.DependencyGraphEnabledForNewRepos.SeverityStr)
-	}
-	if org.AdvancedSecurityEnabledForNewRepos != nil {
-		org.AdvancedSecurityEnabledForNewRepos.Severity = compliance.ParseSeverity(org.AdvancedSecurityEnabledForNewRepos.SeverityStr)
-	}
-	if org.WebCommitSignoffRequired != nil {
-		org.WebCommitSignoffRequired.Severity = compliance.ParseSeverity(org.WebCommitSignoffRequired.SeverityStr)
+		if err := parseRuleSeverity(org.SecurityManagerTeams.SeverityStr, &org.SecurityManagerTeams.Severity, "org.security_manager_teams"); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 // parseRepoPolicySeverities parses repository policy severities.
+// Unknown or empty severity strings cause LoadPolicy to fail loudly —
+// see docs/spec/evaluator.md and the ParseSeverity docstring for why.
 func parseRepoPolicySeverities(repo *RepoPolicy) error {
-	if repo.SecretScanning != nil {
-		repo.SecretScanning.Severity = compliance.ParseSeverity(repo.SecretScanning.SeverityStr)
+	boolRules := []struct {
+		rule *BoolRule
+		name string
+	}{
+		{repo.SecretScanning, "repo.secret_scanning"},
+		{repo.PushProtection, "repo.push_protection"},
+		{repo.DependabotAlerts, "repo.dependabot_alerts"},
+		{repo.AdvancedSecurity, "repo.advanced_security"},
+		{repo.WebCommitSignoff, "repo.web_commit_signoff"},
+		{repo.HasCodeowners, "repo.has_codeowners"},
+		{repo.SHAPinningRequired, "repo.sha_pinning_required"},
 	}
-	if repo.PushProtection != nil {
-		repo.PushProtection.Severity = compliance.ParseSeverity(repo.PushProtection.SeverityStr)
-	}
-	if repo.DependabotAlerts != nil {
-		repo.DependabotAlerts.Severity = compliance.ParseSeverity(repo.DependabotAlerts.SeverityStr)
-	}
-	if repo.AdvancedSecurity != nil {
-		repo.AdvancedSecurity.Severity = compliance.ParseSeverity(repo.AdvancedSecurity.SeverityStr)
-	}
-	if repo.WebCommitSignoff != nil {
-		repo.WebCommitSignoff.Severity = compliance.ParseSeverity(repo.WebCommitSignoff.SeverityStr)
-	}
-	if repo.HasCodeowners != nil {
-		repo.HasCodeowners.Severity = compliance.ParseSeverity(repo.HasCodeowners.SeverityStr)
+	for _, r := range boolRules {
+		if r.rule == nil {
+			continue
+		}
+		if err := parseRuleSeverity(r.rule.SeverityStr, &r.rule.Severity, r.name); err != nil {
+			return err
+		}
 	}
 	if repo.DefaultWorkflowPermissions != nil {
-		repo.DefaultWorkflowPermissions.Severity = compliance.ParseSeverity(repo.DefaultWorkflowPermissions.SeverityStr)
+		if err := parseRuleSeverity(repo.DefaultWorkflowPermissions.SeverityStr, &repo.DefaultWorkflowPermissions.Severity, "repo.default_workflow_permissions"); err != nil {
+			return err
+		}
 	}
 	if repo.ForkPRWorkflowPermissions != nil {
-		if repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows != nil {
-			repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows.Severity = compliance.ParseSeverity(repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows.SeverityStr)
+		forkRules := []struct {
+			rule *BoolRule
+			name string
+		}{
+			{repo.ForkPRWorkflowPermissions.RequireApprovalForForkPRWorkflows, "repo.fork_pr_workflow_permissions.require_approval_for_fork_pr_workflows"},
+			{repo.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows, "repo.fork_pr_workflow_permissions.send_write_tokens_to_workflows"},
+			{repo.ForkPRWorkflowPermissions.SendSecretsAndVariables, "repo.fork_pr_workflow_permissions.send_secrets_and_variables"},
 		}
-		if repo.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows != nil {
-			repo.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows.Severity = compliance.ParseSeverity(repo.ForkPRWorkflowPermissions.SendWriteTokensToWorkflows.SeverityStr)
-		}
-		if repo.ForkPRWorkflowPermissions.SendSecretsAndVariables != nil {
-			repo.ForkPRWorkflowPermissions.SendSecretsAndVariables.Severity = compliance.ParseSeverity(repo.ForkPRWorkflowPermissions.SendSecretsAndVariables.SeverityStr)
+		for _, r := range forkRules {
+			if r.rule == nil {
+				continue
+			}
+			if err := parseRuleSeverity(r.rule.SeverityStr, &r.rule.Severity, r.name); err != nil {
+				return err
+			}
 		}
 	}
 	if repo.BranchProtection != nil {
-		if repo.BranchProtection.RequiredApprovingReviewCount != nil {
-			repo.BranchProtection.RequiredApprovingReviewCount.Severity = compliance.ParseSeverity(repo.BranchProtection.RequiredApprovingReviewCount.SeverityStr)
+		bp := repo.BranchProtection
+		if bp.RequiredApprovingReviewCount != nil {
+			if err := parseRuleSeverity(bp.RequiredApprovingReviewCount.SeverityStr, &bp.RequiredApprovingReviewCount.Severity, "repo.branch_protection.required_approving_review_count"); err != nil {
+				return err
+			}
 		}
-		if repo.BranchProtection.RequireCodeOwnerReviews != nil {
-			repo.BranchProtection.RequireCodeOwnerReviews.Severity = compliance.ParseSeverity(repo.BranchProtection.RequireCodeOwnerReviews.SeverityStr)
+		bpBoolRules := []struct {
+			rule *BoolRule
+			name string
+		}{
+			{bp.RequireCodeOwnerReviews, "repo.branch_protection.require_code_owner_reviews"},
+			{bp.DismissStaleReviews, "repo.branch_protection.dismiss_stale_reviews"},
+			{bp.EnforceAdmins, "repo.branch_protection.enforce_admins"},
+			{bp.RequireLinearHistory, "repo.branch_protection.require_linear_history"},
+			{bp.AllowForcePushes, "repo.branch_protection.allow_force_pushes"},
+			{bp.AllowDeletions, "repo.branch_protection.allow_deletions"},
 		}
-		if repo.BranchProtection.DismissStaleReviews != nil {
-			repo.BranchProtection.DismissStaleReviews.Severity = compliance.ParseSeverity(repo.BranchProtection.DismissStaleReviews.SeverityStr)
-		}
-		if repo.BranchProtection.EnforceAdmins != nil {
-			repo.BranchProtection.EnforceAdmins.Severity = compliance.ParseSeverity(repo.BranchProtection.EnforceAdmins.SeverityStr)
-		}
-		if repo.BranchProtection.RequireLinearHistory != nil {
-			repo.BranchProtection.RequireLinearHistory.Severity = compliance.ParseSeverity(repo.BranchProtection.RequireLinearHistory.SeverityStr)
-		}
-		if repo.BranchProtection.AllowForcePushes != nil {
-			repo.BranchProtection.AllowForcePushes.Severity = compliance.ParseSeverity(repo.BranchProtection.AllowForcePushes.SeverityStr)
-		}
-		if repo.BranchProtection.AllowDeletions != nil {
-			repo.BranchProtection.AllowDeletions.Severity = compliance.ParseSeverity(repo.BranchProtection.AllowDeletions.SeverityStr)
+		for _, r := range bpBoolRules {
+			if r.rule == nil {
+				continue
+			}
+			if err := parseRuleSeverity(r.rule.SeverityStr, &r.rule.Severity, r.name); err != nil {
+				return err
+			}
 		}
 	}
 	if repo.Rulesets != nil {
-		repo.Rulesets.Severity = compliance.ParseSeverity(repo.Rulesets.SeverityStr)
+		if err := parseRuleSeverity(repo.Rulesets.SeverityStr, &repo.Rulesets.Severity, "repo.rulesets"); err != nil {
+			return err
+		}
 	}
 	if repo.Alerts != nil {
 		if repo.Alerts.SecretScanning != nil {
-			repo.Alerts.SecretScanning.Severity = compliance.ParseSeverity(repo.Alerts.SecretScanning.SeverityStr)
+			if err := parseRuleSeverity(repo.Alerts.SecretScanning.SeverityStr, &repo.Alerts.SecretScanning.Severity, "repo.alerts.secret_scanning"); err != nil {
+				return err
+			}
 		}
 		if repo.Alerts.Dependabot != nil {
-			repo.Alerts.Dependabot.Severity = compliance.ParseSeverity(repo.Alerts.Dependabot.SeverityStr)
+			if err := parseRuleSeverity(repo.Alerts.Dependabot.SeverityStr, &repo.Alerts.Dependabot.Severity, "repo.alerts.dependabot"); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -421,6 +480,10 @@ func DefaultPolicy() *CompliancePolicy {
 				DefaultWorkflowPermissions: &StringRule{
 					AllowedValues: []string{"read"},
 					Severity:      compliance.SeverityHigh,
+				},
+				SHAPinningRequired: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityHigh,
 				},
 				ForkPRWorkflowPermissions: &ForkPRWorkflowRule{
 					RequireApprovalForForkPRWorkflows: &BoolRule{

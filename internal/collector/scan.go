@@ -14,13 +14,31 @@ import (
 )
 
 // OrgScan represents a complete organization scan (org + all repos).
-// Follows ghcheck structure: one file per moment in time.
+//
+// There is NO single "collected at" instant — the scan is a union of
+// point-observations over a duration. The type makes this explicit by
+// exposing two timestamps:
+//
+//   - ScanStartedAt: when ScanOrg began. Use this as a stable scan
+//     identifier (e.g. for archival object names).
+//   - ScanCompletedAt: when ScanOrg finished. The difference is the
+//     spread over which entity timestamps fall.
+//
+// Each `OrgControls.CollectedAt` and `RepoControls.CollectedAt` carries
+// its own observation time and lies somewhere in the closed interval
+// [ScanStartedAt, ScanCompletedAt]. Operators reasoning about
+// correlated change must consult the per-entity timestamps; the
+// top-level pair only bounds them.
+//
+// See docs/spec/collector.md §6 (I9 resolution) for the rationale.
+// The type does not pretend to be an atomic snapshot.
 type OrgScan struct {
 	// Metadata
-	CollectedAt  time.Time `json:"collected_at"`
-	Version      string    `json:"version"`
-	GitCommit    string    `json:"git_commit"`
-	Organization string    `json:"organization"`
+	ScanStartedAt   time.Time `json:"scan_started_at"`
+	ScanCompletedAt time.Time `json:"scan_completed_at"`
+	Version         string    `json:"version"`
+	GitCommit       string    `json:"git_commit"`
+	Organization    string    `json:"organization"`
 
 	// Org-level settings
 	OrgSettings *OrgControls `json:"org_settings"`
@@ -30,16 +48,17 @@ type OrgScan struct {
 }
 
 // ScanOrg performs a complete organization scan (org + all repos).
-// Returns one atomic snapshot with org settings and all repository controls.
+// The returned OrgScan is a union of point-observations, not an atomic
+// snapshot — see OrgScan's docstring and docs/spec/collector.md §6 (I9).
 func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *clog.Logger) (*OrgScan, error) {
 	startTime := time.Now()
 
 	scan := &OrgScan{
-		CollectedAt:  time.Now().UTC().Truncate(time.Second),
-		Version:      version.Version,
-		GitCommit:    version.GitCommit,
-		Organization: org,
-		Repositories: make(map[string]*RepoControls),
+		ScanStartedAt: time.Now().UTC().Truncate(time.Second),
+		Version:       version.Version,
+		GitCommit:     version.GitCommit,
+		Organization:  org,
+		Repositories:  make(map[string]*RepoControls),
 	}
 
 	// Collect org-level settings
@@ -99,8 +118,27 @@ func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *c
 					"repo", repoName,
 					"error", err,
 				)
-				// Continue with partial data
-				return nil
+				// Per docs/spec/collector.md §3.3 (I14): a failed repo must
+				// appear in OrgScan.Repositories with ScanStatus=failed, so
+				// absence-from-map can only mean absence-from-org. When the
+				// underlying CollectRepo returns nil controls (transient
+				// network/5xx — see I15), synthesize a marker record here
+				// so the operator's inventory file always tells the truth.
+				if controls == nil {
+					controls = &RepoControls{
+						Organization: org,
+						Repository:   repoName,
+						CollectedAt:  time.Now().UTC().Truncate(time.Second),
+						CollectionMeta: &CollectionMetadata{
+							Warnings: []CollectionWarning{{
+								Code:    "API_ERROR",
+								Field:   "repository",
+								Message: err.Error(),
+							}},
+						},
+					}
+					finalizeScanStatus(controls.CollectionMeta, true)
+				}
 			}
 
 			mu.Lock()
@@ -115,12 +153,14 @@ func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *c
 		return nil, err
 	}
 
+	scan.ScanCompletedAt = time.Now().UTC().Truncate(time.Second)
 	duration := time.Since(startTime)
 	logger.InfoContext(ctx, "scan complete",
 		"org", org,
 		"org_fields", len(orgControls.SecurityManagerTeams)+10, // approximate
 		"repo_count", len(scan.Repositories),
 		"duration_ms", duration.Milliseconds(),
+		"spread_seconds", scan.ScanCompletedAt.Sub(scan.ScanStartedAt).Seconds(),
 	)
 
 	return scan, nil

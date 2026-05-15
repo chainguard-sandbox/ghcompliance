@@ -29,8 +29,9 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 		Repository:   repo,
 		Organization: org,
 		CollectionMeta: &CollectionMetadata{
-			ScanStatus: "complete",
-			Warnings:   []CollectionWarning{},
+			// ScanStatus is finalized at function exit by finalizeScanStatus;
+			// keep the slice initialized so JSON marshals consistently.
+			Warnings: []CollectionWarning{},
 		},
 	}
 
@@ -43,6 +44,10 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 				"repo", repo,
 				"status", resp.StatusCode,
 			)
+			addWarning(controls.CollectionMeta, "PERMISSION_DENIED", "repository",
+				fmt.Sprintf("HTTP %d on Repositories.Get: %v", resp.StatusCode, err))
+			finalizeScanStatus(controls.CollectionMeta, true)
+			controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 			return controls, nil // Return empty controls
 		}
 		return nil, err
@@ -65,7 +70,8 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
-	// TODO: Track fields_collected, fields_attempted, api_calls_made
+	finalizeScanStatus(controls.CollectionMeta, false)
+	// TODO: Track fields_collected, fields_attempted, api_calls_made (I2)
 
 	return controls, nil
 }
@@ -399,8 +405,9 @@ func tryGetRepoActionsPermissions(ctx context.Context, client *github.Client, or
 	}
 
 	return &ActionsPermissions{
-		Enabled:        perms.Enabled,
-		AllowedActions: perms.AllowedActions,
+		Enabled:            perms.Enabled,
+		AllowedActions:     perms.AllowedActions,
+		SHAPinningRequired: perms.SHAPinningRequired,
 	}, true
 }
 
