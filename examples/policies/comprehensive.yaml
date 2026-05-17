@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 # Comprehensive compliance policy - all available controls
 # Use this as a reference for building your own policies.
 apiVersion: ghcompliance/v1alpha1

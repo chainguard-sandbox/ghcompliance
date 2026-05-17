@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 ---
 # Organization-level default policy
 # Applies to all repos unless overridden

@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 # SOC 2 Compliance Policy
 # Each rule's `message` field includes the SOC 2 Trust Service Criterion
 # it maps to. SOC 2 cross-references are carried in prose because the

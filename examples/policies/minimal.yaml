@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 # Minimal compliance policy - basic security requirements
 apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy

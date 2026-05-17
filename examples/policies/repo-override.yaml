@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/chainguard-sandbox/ghcompliance/main/schemas/policy-v1alpha1.json
 ---
 # Repository-specific policy override
 # Placed in repo: .github/compliance.yaml
