@@ -28,14 +28,54 @@ No binary releases yet. Requires Go 1.25+:
 git clone https://github.com/chainguard-sandbox/ghcompliance
 cd ghcompliance
 make build        # produces ./bin/ghcompliance
-export GH_TOKEN=$(gh auth token)   # or a classic/fine-grained PAT
+export GH_TOKEN=<token>
 ```
 
-Token needs read access to org and repo settings. For GHAS features (secret scanning,
-Dependabot), the token must belong to an org member with security-setting visibility.
+The tool reads `GH_TOKEN` or `GITHUB_TOKEN`. Any valid token works — a classic PAT,
+a fine-grained PAT, a GitHub App installation token, or a value obtained from
+`gh auth token`. No `gh` CLI is required by the binary itself.
+
+Token needs read access to org and repository settings. For GHAS features (secret
+scanning, Dependabot), the token must belong to an org member with security-setting
+visibility.
 
 > Inventory files and SARIF reports contain security posture data (private repo names,
 > vulnerability counts, setting states). Treat them as confidential.
+
+## Large organizations
+
+Classic PATs are limited to 5,000 API calls per hour. ghcompliance uses roughly 25
+calls per repository, so a PAT exhausts its budget at around 160 repositories per
+hourly window. For larger organizations, use a GitHub App installation token, which
+gets a separate 5,000-call-per-hour budget per installation (15,000 on GHEC).
+
+[octo-sts](https://github.com/octo-sts/app) provides keyless GitHub App token
+exchange via OIDC — no App credentials to manage. In a GitHub Actions workflow:
+
+```yaml
+- uses: octo-sts/action@main
+  id: octo-sts
+  with:
+    scope: my-org
+    identity: ghcompliance-scanner
+- name: Inventory
+  env:
+    GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
+  run: ./bin/ghcompliance inventory my-org > inventory.json
+```
+
+For very large organizations, split the inventory into batches using the helper
+script and then evaluate each batch offline:
+
+```bash
+# Capture in batches (requires gh CLI for rate-limit checks)
+INVENTORY_REPOS=repos.txt BATCH_SIZE=150 bash scripts/run-inventory.sh
+
+# Evaluate each batch against a policy
+for f in data/batch-*.json; do
+  ./bin/ghcompliance scan "$f" policy.yaml
+done > combined.sarif
+```
 
 ## Two commands
 
