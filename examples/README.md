@@ -11,6 +11,7 @@ examples/
     ├── comprehensive.yaml  # All available controls (reference)
     ├── soc2-focused.yaml   # SOC 2 Trust Service Criteria mapping
     ├── cra-focused.yaml    # EU Cyber Resilience Act (CRA) mapping
+    ├── nist-800-171-focused.yaml  # NIST SP 800-171 Rev 3 mapping
     ├── org-defaults.yaml   # Org-level default policy
     └── repo-override.yaml  # Per-repo policy override
 ```
@@ -83,6 +84,18 @@ vulnerability management (`ANNEX I Part II(2)`), attack surface reduction
 
 ```bash
 ghcompliance scan myorg examples/policies/cra-focused.yaml > cra-report.sarif
+```
+
+### nist-800-171-focused.yaml
+
+Controls mapped to NIST SP 800-171 Rev 3 for protecting Controlled Unclassified
+Information (CUI) in nonfederal systems. Covers access enforcement (`03.01.02`),
+least privilege (`03.01.05`), MFA (`03.05.03`), flaw remediation (`03.14.01`),
+system monitoring (`03.14.06`), configuration change control (`03.04.03`), and
+supply chain risk management (`03.17.02`, `03.17.03`).
+
+```bash
+ghcompliance scan myorg examples/policies/nist-800-171-focused.yaml > nist-171-report.sarif
 ```
 
 ### org-defaults.yaml / repo-override.yaml
