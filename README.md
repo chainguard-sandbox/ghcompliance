@@ -39,8 +39,10 @@ Token needs read access to org and repository settings. For GHAS features (secre
 scanning, Dependabot), the token must belong to an org member with security-setting
 visibility.
 
-> Inventory files and SARIF reports contain security posture data (private repo names,
-> vulnerability counts, setting states). Treat them as confidential.
+> Inventory files and SARIF reports contain sensitive data: private repository names,
+> open vulnerability counts, individual 2FA status, pending invitation email addresses,
+> and a full record of approved fine-grained PATs including their permission scopes and
+> last-used timestamps. Treat them as confidential and restrict access accordingly.
 
 ## Large organizations
 

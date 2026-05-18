@@ -204,10 +204,16 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 			messageText = fmt.Sprintf("Control '%s': could not evaluate — insufficient permissions or feature not available. Manual review required.", result.ControlID)
 			kind = "review"
 		case compliance.OutcomeSkipped:
-			messageText = fmt.Sprintf("Control '%s': skipped (repository matched an exception pattern).", result.ControlID)
+			messageText = fmt.Sprintf("Control '%s': skipped (matched an exception pattern).", result.ControlID)
 			kind = "notApplicable"
 		default:
-			messageText = fmt.Sprintf("Control '%s' failed: expected %v, got %v", result.ControlID, result.Expected, result.Actual)
+			// Use the human-readable rule description as the primary message;
+			// append observed vs expected values as diagnostic detail.
+			if desc, ok := defaultRuleDescriptions[result.ControlID]; ok {
+				messageText = fmt.Sprintf("%s (expected %v, found %v)", desc, result.Expected, result.Actual)
+			} else {
+				messageText = fmt.Sprintf("Control '%s' failed: expected %v, found %v", result.ControlID, result.Expected, result.Actual)
+			}
 		}
 
 		// Per SARIF 2.1.0 §3.27.9: when kind is "notApplicable" OR
