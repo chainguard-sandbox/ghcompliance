@@ -1,6 +1,7 @@
 # ghcompliance
 
-GitHub has hundreds of security settings per org. Most orgs don't have a repeatable
+GitHub organizations expose many security settings — some governing the organization
+itself, others controlling individual repositories. Most teams don't have a repeatable
 way to know whether those settings match their security policy — or to produce evidence
 that they did at a point in time. This tool captures ~50 of the most security-critical
 ones and checks them against a policy you write. It never changes any setting.
