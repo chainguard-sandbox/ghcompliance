@@ -145,8 +145,25 @@ spec:
         compliance_frameworks:
           SOC2: ["CC6.7", "CC6.3"]
 
+    # CC7.1 - System Monitoring
+    # CC7.2 - Security Incident Detection
+    # Enablement alone (dependabot_alerts above) proves the tool is active.
+    # Alert thresholds prove monitoring drives remediation — the stronger CC7.1 evidence.
+    # Note: alert threshold rules do not carry compliance_frameworks tags in v1alpha1;
+    # the CC7.1 citation is anchored to the dependabot_alerts enablement rule above.
+    alerts:
+      dependabot:
+        max_open_critical: 0
+        severity: high
+        message: "SOC 2 CC7.1: No open critical Dependabot vulnerabilities — monitoring must drive remediation"
+      secret_scanning:
+        max_open: 0
+        severity: critical
+        message: "SOC 2 CC7.2: No open secret scanning alerts — detected secrets must be remediated"
+
     # CC8.1 - Change Management
     # Branch protection rulesets enforce the authorize/approve/implement change lifecycle.
+    # Note: only active-enforcement rulesets count — disabled/evaluate-mode do not block changes.
     rulesets:
       min_count: 1
       severity: high
