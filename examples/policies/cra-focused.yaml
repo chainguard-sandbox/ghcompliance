@@ -40,13 +40,14 @@ spec:
 
   repository:
     # Annex I(2)(a) - No known exploitable vulnerabilities
-    # Annex I(2)(k) - Security logging and monitoring
+    # Note: ANNEX I(2)(k) covers product monitoring capabilities, not dev toolchain detection;
+    # secret scanning maps to I(2)(a) only.
     secret_scanning:
       required: true
       severity: critical
-      message: "CRA Annex I(2)(a): Secret scanning detects credential exposure that constitutes a known exploitable vulnerability"
+      message: "CRA Annex I(2)(a): Secret scanning detects credential exposure that constitutes a known exploitable vulnerability in the shipped product"
       compliance_frameworks:
-        EU-CRA: ["ANNEX I(2)(a)", "ANNEX I(2)(k)"]
+        EU-CRA: ["ANNEX I(2)(a)"]
 
     # Annex I(2)(a) - No known exploitable vulnerabilities
     push_protection:
@@ -116,9 +117,11 @@ spec:
           EU-CRA: ["ANNEX I(2)(c)", "ANNEX I(2)(i)"]
 
     # Annex I(2)(b) - Secure by default configuration
+    # Art.13(1) - Manufacturers shall ensure products comply with Annex I when placing on market
+    # (SDL bridge: branch protection is a process control supporting Art. 13(1) compliance)
     rulesets:
       min_count: 1
       severity: medium
-      message: "CRA Annex I(2)(b): Branch protection rulesets enforce secure-by-default change controls"
+      message: "CRA Annex I(2)(b) + Art.13(1): Branch protection rulesets enforce secure-by-default change controls in the development process"
       compliance_frameworks:
-        EU-CRA: ["ANNEX I(2)(b)"]
+        EU-CRA: ["ANNEX I(2)(b)", "Art.13(1)"]
