@@ -73,14 +73,29 @@ spec:
       compliance_frameworks:
         SOC2: ["CC7.1"]
 
-    # CC6.3 - Role-Based Access Controls
-    # CODEOWNERS enforces mandatory review by designated owners — role-based change authorization.
+    # CC6.3 - Role-Based Access Controls (primary)
+    # CC8.1 - Change Management (co-primary)
+    # CODEOWNERS is load-bearing for both access scoping and the change approval workflow.
+    # Note: file presence alone is advisory; pair with branch_protection.require_code_owner_reviews
+    # to ensure enforcement — a CODEOWNERS file without that flag can be bypassed.
     has_codeowners:
       required: true
       severity: medium
-      message: "SOC 2 CC6.3: CODEOWNERS enforces role-based review authorization for code changes"
+      message: "SOC 2 CC6.3 + CC8.1: CODEOWNERS designates authorized reviewers and enforces the change approval workflow"
       compliance_frameworks:
-        SOC2: ["CC6.3"]
+        SOC2: ["CC6.3", "CC8.1"]
+
+    # CC6.3 - Role-Based Access Controls
+    # CC8.1 - Change Management
+    # Enforce that CODEOWNERS file is actually required for reviews — without this,
+    # has_codeowners above is advisory only and does not satisfy CC8.1.
+    branch_protection:
+      require_code_owner_reviews:
+        required: true
+        severity: medium
+        message: "SOC 2 CC8.1 + CC6.3: CODEOWNERS review must be enforced by branch protection, not advisory"
+        compliance_frameworks:
+          SOC2: ["CC8.1", "CC6.3"]
 
     # CC6.3 - Role-Based Access Controls
     # Workflow token scoping restricts what CI processes can do based on their role context.
@@ -119,14 +134,16 @@ spec:
         compliance_frameworks:
           SOC2: ["CC6.3"]
 
-      # CC6.7 - Information Transmission and Movement
-      # Preventing secret exposure across a trust boundary is an information transmission control.
+      # CC6.7 - Information Transmission and Movement (primary)
+      # CC6.3 - Role-Based Access Controls (secondary)
+      # Preventing secret exposure across a trust boundary is an information transmission control;
+      # the underlying decision is also an access-scoping control by trust context.
       send_secrets_and_variables:
         required: false
         severity: critical
-        message: "SOC 2 CC6.7: Secrets must not cross the trust boundary into fork PR workflows"
+        message: "SOC 2 CC6.7 + CC6.3: Secrets must not cross the trust boundary into fork PR workflows"
         compliance_frameworks:
-          SOC2: ["CC6.7"]
+          SOC2: ["CC6.7", "CC6.3"]
 
     # CC8.1 - Change Management
     # Branch protection rulesets enforce the authorize/approve/implement change lifecycle.
