@@ -113,7 +113,7 @@ spec:
       message: "2FA must be enforced org-wide"
       compliance_frameworks:
         SOC2: ["CC6.1"]
-        NIST-800-171: ["3.5.3"]
+        NIST-800-171: ["03.05.03"]
   repository:
     secret_scanning:
       required: true
