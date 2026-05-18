@@ -58,13 +58,13 @@ spec:
       compliance_frameworks:
         SOC2: ["CC7.1"]
 
-    # CC6.3 - Authorization - CODEOWNERS
+    # CC6.2 - User Registration and Authorization - CODEOWNERS
     has_codeowners:
       required: true
       severity: medium
-      message: "SOC 2 CC6.3: Enforce authorization through required reviewers"
+      message: "SOC 2 CC6.2: Designate authorized reviewers for code changes via CODEOWNERS"
       compliance_frameworks:
-        SOC2: ["CC6.3"]
+        SOC2: ["CC6.2"]
 
     # CC6.2 - Least Privilege - Workflow Permissions
     default_workflow_permissions:
