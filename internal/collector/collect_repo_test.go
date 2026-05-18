@@ -142,7 +142,7 @@ func TestCollectRepo(t *testing.T) {
 
 			logger := clog.DefaultLogger()
 
-			result, err := CollectRepo(context.Background(), client, "test", "test", logger)
+			result, err := CollectRepo(context.Background(), client, "test", "test", logger, CollectorOptions{})
 
 			if tt.wantError && err == nil {
 				t.Error("Expected error, got nil")

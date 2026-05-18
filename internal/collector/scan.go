@@ -50,7 +50,7 @@ type OrgScan struct {
 // ScanOrg performs a complete organization scan (org + all repos).
 // The returned OrgScan is a union of point-observations, not an atomic
 // snapshot — see OrgScan's docstring and docs/spec/collector.md §6 (I9).
-func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *clog.Logger) (*OrgScan, error) {
+func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *clog.Logger, copts CollectorOptions) (*OrgScan, error) {
 	startTime := time.Now()
 
 	scan := &OrgScan{
@@ -63,7 +63,7 @@ func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *c
 
 	// Collect org-level settings
 	logger.InfoContext(ctx, "collecting org settings", "org", org)
-	orgControls, err := CollectOrg(ctx, client.Client, org, logger)
+	orgControls, err := CollectOrg(ctx, client.Client, org, logger, copts)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *c
 		g.Go(func() error {
 			defer func() { <-sem }() // release
 
-			controls, err := CollectRepo(ctx, client.Client, org, repoName, logger)
+			controls, err := CollectRepo(ctx, client.Client, org, repoName, logger, copts)
 			if err != nil {
 				logger.WarnContext(ctx, "failed to collect repo controls",
 					"org", org,

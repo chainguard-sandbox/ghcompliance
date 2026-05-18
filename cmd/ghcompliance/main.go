@@ -33,9 +33,14 @@ func main() {
 	}
 }
 
+var sensitiveFlag bool
+
 func init() {
 	rootCmd.AddCommand(scanCmd)
 	rootCmd.AddCommand(inventoryCmd)
+	// --sensitive is a persistent flag so it applies to both subcommands.
+	rootCmd.PersistentFlags().BoolVar(&sensitiveFlag, "sensitive", false,
+		"collect identity-level PII: collaborator lists (with 2FA status), invitation emails, fine-grained PAT details")
 }
 
 // Helper functions
@@ -125,6 +130,11 @@ Examples:
 		ctx := context.Background()
 		logger := getLogger()
 
+		if sensitiveFlag {
+			logger.WarnContext(ctx, "sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
+				"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+		}
+
 		// Parse arguments: detect inventory file, policy file, and targets
 		var inventoryFile string
 		var policyFile string
@@ -188,7 +198,7 @@ Examples:
 			org := targets[0]
 			logger.InfoContext(ctx, "scanning organization", "org", org)
 
-			scan, err := collector.ScanOrg(ctx, ghClient, org, logger)
+			scan, err := collector.ScanOrg(ctx, ghClient, org, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error scanning org: %v\n", err)
 				os.Exit(2)
@@ -217,7 +227,7 @@ Examples:
 			}
 
 			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
-			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger)
+			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
 				os.Exit(2)
@@ -237,7 +247,7 @@ Examples:
 
 				logger.InfoContext(ctx, "scanning repository", "org", org, "repo", repo)
 
-				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger)
+				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
 					os.Exit(2)
@@ -290,6 +300,12 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := context.Background()
 		logger := getLogger()
+
+		if sensitiveFlag {
+			logger.WarnContext(ctx, "sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
+				"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+		}
+
 		ghClient := getClient(getToken(), logger)
 
 		if len(args) == 1 && !isRepoTarget(args[0]) {
@@ -297,7 +313,7 @@ Examples:
 			org := args[0]
 			logger.InfoContext(ctx, "inventorying organization", "org", org)
 
-			scan, err := collector.ScanOrg(ctx, ghClient, org, logger)
+			scan, err := collector.ScanOrg(ctx, ghClient, org, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error inventorying org: %v\n", err)
 				os.Exit(1)
@@ -326,7 +342,7 @@ Examples:
 
 			// Collect org settings once
 			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
-			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger)
+			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
 				os.Exit(1)
@@ -343,7 +359,7 @@ Examples:
 
 				logger.InfoContext(ctx, "collecting repo controls", "org", org, "repo", repo)
 
-				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger)
+				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
 					os.Exit(1)

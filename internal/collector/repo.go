@@ -19,7 +19,9 @@ const (
 // CollectRepo collects repository-level controls.
 // Uses try-pattern: gracefully handles permission denied (403/404).
 // Missing permissions result in omitted fields (not errors).
-func CollectRepo(ctx context.Context, client *github.Client, org, repo string, logger *clog.Logger) (*RepoControls, error) {
+// Set opts.Sensitive to collect identity-level PII (collaborator lists,
+// invitation emails); without it only counts are collected.
+func CollectRepo(ctx context.Context, client *github.Client, org, repo string, logger *clog.Logger, opts CollectorOptions) (*RepoControls, error) {
 	startTime := time.Now()
 
 	controls := &RepoControls{
@@ -65,7 +67,7 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 	// Collect additional security checks (requires API calls)
 	collectSecurityFeatures(ctx, client, org, repo, repoData, controls)
 	collectActionsSettings(ctx, client, org, repo, controls)
-	collectAccessControls(ctx, client, org, repo, hasAdmin, controls)
+	collectAccessControls(ctx, client, org, repo, hasAdmin, opts.Sensitive, controls)
 	collectAlerts(ctx, client, org, repo, controls)
 
 	// Finalize metadata
@@ -172,39 +174,43 @@ func collectActionsSettings(ctx context.Context, client *github.Client, org, rep
 }
 
 // collectAccessControls collects access control settings.
-func collectAccessControls(ctx context.Context, client *github.Client, org, repo string, hasAdmin bool, controls *RepoControls) {
+// sensitive gates collection of identity-level PII (collaborator lists, invitation emails).
+func collectAccessControls(ctx context.Context, client *github.Client, org, repo string, hasAdmin, sensitive bool, controls *RepoControls) {
 	// Only collect if we have admin access
 	if !hasAdmin {
 		return
 	}
 
-	// Deploy keys
+	// Deploy keys count - always collected (aggregate, no PII)
 	if count, ok := tryCountRepoDeployKeys(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DeployKeysCount = &count
 	}
 
-	// Outside collaborators count - explicit API call ensures count accuracy even if
-	// list collection fails or is truncated due to permissions or rate limiting
+	// Outside collaborators count - always collected (aggregate, no PII)
 	if count, ok := tryCountRepoOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.OutsideCollaboratorsCount = &count
 	}
 
-	// Outside collaborators (list with details)
-	if collaborators, ok := tryListRepoOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
-		controls.OutsideCollaborators = collaborators
+	// Outside collaborators list (includes login, permission — PII)
+	if sensitive {
+		if collaborators, ok := tryListRepoOutsideCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
+			controls.OutsideCollaborators = collaborators
+		}
 	}
 
-	// Pending invitations
-	if invitations, ok := tryListRepoPendingInvitations(ctx, client, org, repo, controls.CollectionMeta); ok {
-		controls.PendingInvitations = invitations
+	// Pending invitations (includes email addresses — PII)
+	if sensitive {
+		if invitations, ok := tryListRepoPendingInvitations(ctx, client, org, repo, controls.CollectionMeta); ok {
+			controls.PendingInvitations = invitations
+		}
 	}
 
-	// Direct collaborators
+	// Direct collaborators count - always collected (aggregate, no PII)
 	if count, ok := tryCountRepoDirectCollaborators(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.DirectCollaboratorsCount = &count
 	}
 
-	// Team permissions
+	// Team permissions - always collected (team names, not individuals)
 	if teams, ok := tryListRepoTeamPermissions(ctx, client, org, repo, controls.CollectionMeta); ok {
 		controls.TeamPermissions = teams
 	}

@@ -39,10 +39,18 @@ Token needs read access to org and repository settings. For GHAS features (secre
 scanning, Dependabot), the token must belong to an org member with security-setting
 visibility.
 
-> Inventory files and SARIF reports contain sensitive data: private repository names,
-> open vulnerability counts, individual 2FA status, pending invitation email addresses,
-> and a full record of approved fine-grained PATs including their permission scopes and
-> last-used timestamps. Treat them as confidential and restrict access accordingly.
+By default, only aggregate counts are collected for identity-level data. Pass
+`--sensitive` to also collect collaborator lists (with individual 2FA status), pending
+invitation email addresses, and fine-grained PAT details (permissions, last-used):
+
+```bash
+ghcompliance --sensitive inventory ORGNAME > inventory.json
+```
+
+> Inventory files and SARIF reports contain security posture data. With `--sensitive`,
+> they additionally contain PII: individual 2FA status, invitation email addresses, and
+> a full fine-grained PAT inventory including permission scopes and last-used timestamps.
+> Treat these files as confidential and restrict access accordingly.
 
 ## Large organizations
 

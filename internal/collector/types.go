@@ -3,6 +3,16 @@ package collector
 
 import "time"
 
+// CollectorOptions controls optional collection behavior.
+type CollectorOptions struct {
+	// Sensitive enables collection of identity-level PII: outside collaborator
+	// lists (including individual 2FA status), pending invitation email addresses,
+	// and fine-grained PAT details (owner, permissions, last-used timestamps).
+	// Without this flag, only aggregate counts are collected for these fields.
+	// Counts are always collected regardless of this setting.
+	Sensitive bool
+}
+
 // ScanStatus is a closed enumeration of collection outcomes.
 // See docs/spec/collector.md §2.5 for the contract.
 type ScanStatus string
