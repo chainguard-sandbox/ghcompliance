@@ -462,41 +462,65 @@ func DefaultPolicy() *CompliancePolicy {
 				TwoFactorRequired: &BoolRule{
 					Required: true,
 					Severity: compliance.SeverityCritical,
+					Message:  "Two-factor authentication must be enforced for all organization members",
 				},
 				DefaultMemberPermission: &StringRule{
 					AllowedValues: []string{"read", "none"},
 					Severity:      compliance.SeverityHigh,
+					Message:       "Default member permission should be read-only or none",
+				},
+				SecurityManagerTeams: &CountRule{
+					MinCount: 1,
+					Severity: compliance.SeverityMedium,
+					Message:  "At least one security manager team should be designated",
 				},
 			},
 			Repository: &RepoPolicy{
 				SecretScanning: &BoolRule{
 					Required: true,
 					Severity: compliance.SeverityCritical,
+					Message:  "Secret scanning must be enabled to detect exposed credentials",
 				},
 				PushProtection: &BoolRule{
 					Required: true,
 					Severity: compliance.SeverityHigh,
+					Message:  "Push protection must be enabled to prevent secrets from being committed",
+				},
+				DependabotAlerts: &BoolRule{
+					Required: true,
+					Severity: compliance.SeverityHigh,
+					Message:  "Dependabot alerts must be enabled to track vulnerable dependencies",
 				},
 				DefaultWorkflowPermissions: &StringRule{
 					AllowedValues: []string{"read"},
 					Severity:      compliance.SeverityHigh,
+					Message:       "Workflow token permissions should be read-only by default",
 				},
 				SHAPinningRequired: &BoolRule{
 					Required: true,
 					Severity: compliance.SeverityHigh,
+					Message:  "GitHub Actions must use SHA-pinned actions to prevent substitution attacks",
+				},
+				Rulesets: &CountRule{
+					MinCount: 1,
+					Severity: compliance.SeverityMedium,
+					Message:  "At least one ruleset should be configured for branch protection",
 				},
 				ForkPRWorkflowPermissions: &ForkPRWorkflowRule{
 					RequireApprovalForForkPRWorkflows: &BoolRule{
 						Required: true,
 						Severity: compliance.SeverityHigh,
+						Message:  "Workflows from fork PRs must require approval before running",
 					},
 					SendWriteTokensToWorkflows: &BoolRule{
 						Required: false,
 						Severity: compliance.SeverityHigh,
+						Message:  "Fork PRs must not receive write tokens",
 					},
 					SendSecretsAndVariables: &BoolRule{
 						Required: false,
 						Severity: compliance.SeverityCritical,
+						Message:  "Fork PRs must not receive secrets to prevent credential exposure",
 					},
 				},
 			},
