@@ -61,7 +61,9 @@ func handleAPIError(resp *github.Response, err error, field string, meta *Collec
 // CollectOrg collects organization-level controls.
 // Uses try-pattern: gracefully handles permission denied (403/404).
 // Missing permissions result in omitted fields (not errors).
-func CollectOrg(ctx context.Context, client *github.Client, org string, logger *clog.Logger) (*OrgControls, error) {
+// Set opts.Sensitive to collect identity-level PII (collaborator lists,
+// invitation emails, fine-grained PAT details); without it only counts are collected.
+func CollectOrg(ctx context.Context, client *github.Client, org string, logger *clog.Logger, opts CollectorOptions) (*OrgControls, error) {
 	startTime := time.Now()
 
 	controls := &OrgControls{
@@ -130,20 +132,23 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.WebhooksCount = &count
 	}
 
-	// Outside collaborators count - explicit API call ensures count accuracy even if
-	// list collection fails or is truncated due to permissions or rate limiting
+	// Outside collaborators count - always collected (aggregate, no PII)
 	if count, ok := tryCountOrgOutsideCollaborators(ctx, client, org, controls.CollectionMeta); ok {
 		controls.OutsideCollaboratorsCount = &count
 	}
 
-	// Outside collaborators (list with details)
-	if collaborators, ok := tryListOrgOutsideCollaborators(ctx, client, org, controls.CollectionMeta); ok {
-		controls.OutsideCollaborators = collaborators
+	// Outside collaborators list (includes login, permission, 2FA status — PII)
+	if opts.Sensitive {
+		if collaborators, ok := tryListOrgOutsideCollaborators(ctx, client, org, controls.CollectionMeta); ok {
+			controls.OutsideCollaborators = collaborators
+		}
 	}
 
-	// Pending invitations
-	if invitations, ok := tryListOrgPendingInvitations(ctx, client, org, controls.CollectionMeta); ok {
-		controls.PendingInvitations = invitations
+	// Pending invitations (includes email addresses — PII)
+	if opts.Sensitive {
+		if invitations, ok := tryListOrgPendingInvitations(ctx, client, org, controls.CollectionMeta); ok {
+			controls.PendingInvitations = invitations
+		}
 	}
 
 	// GitHub Apps
@@ -161,11 +166,13 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 		controls.RepositoryRulesets = rulesets
 	}
 
-	// Fine-grained personal access tokens (requires org owner)
-	if pats, ok := tryListOrgFineGrainedPATs(ctx, client, org, controls.CollectionMeta); ok {
-		controls.PersonalAccessTokens = pats
-		count := len(pats)
-		controls.PersonalAccessTokensCount = &count
+	// Fine-grained personal access tokens (includes owner, permissions, last-used — PII)
+	if opts.Sensitive {
+		if pats, ok := tryListOrgFineGrainedPATs(ctx, client, org, controls.CollectionMeta); ok {
+			controls.PersonalAccessTokens = pats
+			count := len(pats)
+			controls.PersonalAccessTokensCount = &count
+		}
 	}
 
 	// Finalize metadata

@@ -122,7 +122,7 @@ func TestCollectAccessControls(t *testing.T) {
 				CollectionMeta: &CollectionMetadata{Warnings: []CollectionWarning{}},
 			}
 
-			collectAccessControls(context.Background(), client, "test", "test", tt.hasAdmin, controls)
+			collectAccessControls(context.Background(), client, "test", "test", tt.hasAdmin, false, controls)
 
 			if tt.wantData {
 				// Should have made API calls

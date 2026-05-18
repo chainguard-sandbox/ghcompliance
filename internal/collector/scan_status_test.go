@@ -98,7 +98,7 @@ func TestCollectOrg_BaseAPIFailure_ScanStatusFailed(t *testing.T) {
 	client := github.NewClient(nil)
 	client.BaseURL, _ = url.Parse(server.URL + "/")
 
-	controls, err := CollectOrg(context.Background(), client, "test", clog.DefaultLogger())
+	controls, err := CollectOrg(context.Background(), client, "test", clog.DefaultLogger(), CollectorOptions{})
 	if err != nil {
 		t.Fatalf("CollectOrg returned unexpected error: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestCollectRepo_BaseAPIFailure_ScanStatusFailed(t *testing.T) {
 	client := github.NewClient(nil)
 	client.BaseURL, _ = url.Parse(server.URL + "/")
 
-	controls, err := CollectRepo(context.Background(), client, "test", "test", clog.DefaultLogger())
+	controls, err := CollectRepo(context.Background(), client, "test", "test", clog.DefaultLogger(), CollectorOptions{})
 	if err != nil {
 		t.Fatalf("CollectRepo returned unexpected error: %v", err)
 	}

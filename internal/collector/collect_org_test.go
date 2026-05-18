@@ -101,7 +101,7 @@ func TestCollectOrg(t *testing.T) {
 
 			logger := clog.DefaultLogger()
 
-			result, err := CollectOrg(context.Background(), client, "test", logger)
+			result, err := CollectOrg(context.Background(), client, "test", logger, CollectorOptions{})
 
 			if tt.wantError && err == nil {
 				t.Error("Expected error, got nil")
