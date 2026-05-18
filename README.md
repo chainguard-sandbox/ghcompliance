@@ -9,7 +9,10 @@ ones and checks them against a policy you write. It never changes any setting.
 [![CI](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml/badge.svg)](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-Not [OpenSSF Scorecard](https://github.com/ossf/scorecard): that tool evaluates OSS development practices with hardcoded, repo-scoped checks. Not [Allstar](https://github.com/ossf/allstar): that tool enforces settings by mutating them. ghcompliance is a read-only auditor against a policy you control.
+[OpenSSF Scorecard](https://github.com/ossf/scorecard) grades OSS project hygiene
+(code review culture, signed releases, fuzzing) with hardcoded checks.
+[Allstar](https://github.com/ossf/allstar) enforces settings by mutating them.
+ghcompliance does neither: it is a read-only auditor against a policy you control.
 
 ## What it checks
 
