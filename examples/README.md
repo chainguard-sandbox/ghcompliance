@@ -216,6 +216,9 @@ jobs:
             > compliance-report.sarif
 
       - name: Upload to Code Scanning
+        # continue-on-error: upload fails on private repos without GHAS;
+        # the SARIF is still produced and the scan exit code is still meaningful.
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: compliance-report.sarif

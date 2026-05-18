@@ -18,6 +18,7 @@ import (
 	"github.com/chainguard-sandbox/ghcompliance/internal/policy"
 	"github.com/chainguard-sandbox/ghcompliance/internal/report"
 	"github.com/chainguard-sandbox/ghcompliance/internal/version"
+	"github.com/chainguard-sandbox/ghcompliance/pkg/compliance"
 	ghclient "github.com/chainguard-sandbox/ghcompliance/pkg/github"
 )
 
@@ -147,7 +148,7 @@ Examples:
 			pol, err = policy.LoadPolicy(policyFile)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error loading policy: %v\n", err)
-				os.Exit(1)
+				os.Exit(2)
 			}
 		} else {
 			pol = policy.DefaultPolicy()
@@ -164,7 +165,7 @@ Examples:
 			scan, err := loadInventory(inventoryFile)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error loading inventory: %v\n", err)
-				os.Exit(1)
+				os.Exit(2)
 			}
 
 			// Evaluate org controls
@@ -180,7 +181,7 @@ Examples:
 			}
 		} else if len(targets) == 0 {
 			fmt.Fprintln(os.Stderr, "Error: at least one target (ORG, ORG/REPO, or inventory.json) is required")
-			os.Exit(1)
+			os.Exit(2)
 		} else if len(targets) == 1 && !isRepoTarget(targets[0]) {
 			// Org mode: scan entire organization live
 			ghClient := getClient(getToken(), logger)
@@ -190,7 +191,7 @@ Examples:
 			scan, err := collector.ScanOrg(ctx, ghClient, org, logger)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error scanning org: %v\n", err)
-				os.Exit(1)
+				os.Exit(2)
 			}
 
 			// Evaluate org controls
@@ -212,14 +213,14 @@ Examples:
 			firstOrg, _, err := parseOrgRepo(targets[0])
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
+				os.Exit(2)
 			}
 
 			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
 			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
-				os.Exit(1)
+				os.Exit(2)
 			}
 
 			// Evaluate org controls
@@ -231,7 +232,7 @@ Examples:
 				org, repo, err := parseOrgRepo(target)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-					os.Exit(1)
+					os.Exit(2)
 				}
 
 				logger.InfoContext(ctx, "scanning repository", "org", org, "repo", repo)
@@ -239,7 +240,7 @@ Examples:
 				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
-					os.Exit(1)
+					os.Exit(2)
 				}
 
 				results := evaluator.EvaluateRepo(controls, pol.Spec.Repository)
@@ -250,12 +251,22 @@ Examples:
 		sarifReport, err := report.GenerateSARIF(allResults, pol)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error generating SARIF: %v\n", err)
-			os.Exit(1)
+			os.Exit(2)
 		}
 
 		if err := outputJSON(sarifReport); err != nil {
 			fmt.Fprintf(os.Stderr, "Error marshaling SARIF: %v\n", err)
-			os.Exit(1)
+			os.Exit(2)
+		}
+
+		// Exit 1 if any policy violations were found so CI gates work:
+		//   exit 0 = clean scan, no violations
+		//   exit 1 = violations found (SARIF written to stdout)
+		//   exit 2 = tool error (scan did not complete)
+		for _, r := range allResults {
+			if r.Outcome == compliance.OutcomeFail {
+				os.Exit(1)
+			}
 		}
 	},
 }
