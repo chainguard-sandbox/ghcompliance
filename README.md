@@ -1,199 +1,94 @@
 # ghcompliance
 
-Audit GitHub org and repo security settings against custom YAML policies.
-
-Unlike [OpenSSF Scorecard](https://github.com/ossf/scorecard) (hardcoded checks) or
-[Allstar](https://github.com/ossf/allstar) (a settings enforcer), ghcompliance lets you
-define what "compliant" means for your org, produce SARIF evidence for GitHub Code Scanning,
-and snapshot state for offline re-evaluation — without modifying any settings.
+GitHub has hundreds of security settings per org. Most orgs don't have a repeatable
+way to know whether those settings match their security policy — or to produce evidence
+that they did at a point in time. This tool captures ~50 of the most security-critical
+ones and checks them against a policy you write. It never changes any setting.
 
 [![CI](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml/badge.svg)](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
----
+Not [OpenSSF Scorecard](https://github.com/ossf/scorecard): that tool evaluates OSS development practices with hardcoded, repo-scoped checks. Not [Allstar](https://github.com/ossf/allstar): that tool enforces settings by mutating them. ghcompliance is a read-only auditor against a policy you control.
 
 ## What it checks
 
-| Control | Org | Repo |
-|---------|:---:|:----:|
-| Two-factor authentication required | ✓ | |
-| Default member permission | ✓ | |
-| Security manager teams | ✓ | |
-| Secret scanning enabled | | ✓ |
-| Push protection enabled | | ✓ |
-| Dependabot alerts enabled | | ✓ |
-| CODEOWNERS file present | | ✓ |
-| SHA pinning required for Actions | | ✓ |
-| Default workflow permissions | | ✓ |
-| Fork PR workflow permissions | | ✓ |
-| Repository rulesets | | ✓ |
+Org-level: 2FA enforcement, default member permission, security manager teams, fine-grained PAT policy.
 
-Each rule maps to custom severity, message, and optional compliance framework tags
-(NIST-800-171, SOC 2, ISO-27001, etc.) that flow through to SARIF findings.
-
----
+Repo-level: secret scanning, push protection, Dependabot alerts, SHA pinning required for Actions, default workflow permissions, fork PR workflow permissions (4 sub-settings), rulesets count, CODEOWNERS presence, open alert counts (secret scanning / Dependabot / code scanning) by severity.
 
 ## Installation
 
-Requires Go 1.25+.
+No binary releases yet. Requires Go 1.25+:
 
 ```bash
 git clone https://github.com/chainguard-sandbox/ghcompliance
 cd ghcompliance
 make build        # produces ./bin/ghcompliance
+export GH_TOKEN=$(gh auth token)   # or a classic/fine-grained PAT
 ```
 
-### Token
+Token needs read access to org and repo settings. For GHAS features (secret scanning,
+Dependabot), the token must belong to an org member with security-setting visibility.
 
-The tool requires a GitHub token with read access to org and repo settings:
+> Inventory files and SARIF reports contain security posture data (private repo names,
+> vulnerability counts, setting states). Treat them as confidential.
 
-```bash
-export GH_TOKEN=$(gh auth token)   # or set GH_TOKEN to a PAT
-```
+## Two commands
 
-Required permissions: `admin:org` (read), `repo` (read), and for GHAS features
-(`secret_scanning`, `dependabot_alerts`): the token must belong to an org member
-with visibility into security settings.
+**`inventory ORGNAME [ORG/REPO ...]`** — records actual setting values to JSON on stdout. No policy involved.
 
-> **Note**: Inventory files and SARIF reports contain org security posture data
-> (private repo names, vulnerability counts, security setting states). Treat them
-> as confidential — they are excluded from git by `.gitignore` by default.
+**`scan {ORGNAME | ORG/REPO ... | inventory.json} policy.yaml`** — evaluates settings against a policy, writes SARIF to stdout. Accepts a live org, named repos, or a prior inventory snapshot.
 
----
-
-## Usage
-
-### Scan against a policy (SARIF output)
-
-```bash
-# Scan entire org
-ghcompliance scan ORGNAME policy.yaml > report.sarif
-
-# Scan specific repos
-ghcompliance scan ORG/REPO1 ORG/REPO2 policy.yaml > report.sarif
-
-# Scan with built-in defaults (no policy file needed)
-ghcompliance scan ORGNAME > report.sarif
-```
-
-SARIF output goes to stdout. Redirect to a file or pipe directly into
-`github/codeql-action/upload-sarif` to surface findings in GitHub Code Scanning.
-
-### Capture an inventory snapshot (JSON output)
-
-```bash
-# Snapshot entire org (org settings + all repos)
-ghcompliance inventory ORGNAME > inventory.json
-
-# Snapshot specific repos
-ghcompliance inventory ORG/REPO1 ORG/REPO2 > inventory.json
-```
-
-Inventory files record the actual state of settings at a point in time, independent
-of any policy. Re-evaluate a snapshot against a different policy without hitting the
-GitHub API again:
-
-```bash
-ghcompliance scan inventory.json policy.yaml > report.sarif
-```
-
----
+The split is intentional: one snapshot, many policy evaluations, zero redundant API calls.
 
 ## Policy format
+
+Three rule kinds:
+
+| Kind   | Field                   | Controls                                                 |
+|--------|-------------------------|----------------------------------------------------------|
+| Bool   | `required: true\|false` | `two_factor_required`, `secret_scanning`, ...            |
+| String | `allowed_values: [...]` | `default_member_permission`, `default_workflow_permissions` |
+| Count  | `min_count: N`          | `security_manager_teams`, `rulesets`                     |
+
+Each rule carries `severity` (critical / high / medium / low / info), `message`, and an optional `compliance_frameworks` map. Framework tags appear as properties on SARIF findings. Unknown field names are rejected at load time.
 
 ```yaml
 apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy
 metadata:
-  name: my-org-defaults
+  name: example
   organization: my-org
-
 spec:
   organization:
     two_factor_required:
       required: true
       severity: high
-      message: "2FA must be enabled for all org members"
+      message: "2FA must be enforced org-wide"
       compliance_frameworks:
         SOC2: ["CC6.1"]
         NIST-800-171: ["03.05.03"]
-
   repository:
     secret_scanning:
       required: true
       severity: critical
-      message: "Secret scanning must be enabled to detect exposed credentials"
-      compliance_frameworks:
-        SOC2: ["CC7.2"]
+      message: "Secret scanning must be enabled"
 ```
 
-`compliance_frameworks` tags appear as properties on each SARIF finding, making it
-straightforward to filter findings by framework during an audit.
+Starting points: [`examples/policies/`](examples/policies/) contains `minimal.yaml`, `comprehensive.yaml`, `soc2-focused.yaml`, `org-defaults.yaml`, and `repo-override.yaml`.
 
-See [`examples/policies/`](examples/policies/) for ready-to-use policies:
-`minimal.yaml`, `comprehensive.yaml`, `soc2-focused.yaml`, `org-defaults.yaml`,
-and `repo-override.yaml`.
+## SARIF output
 
-**Rule types:**
-
-| Kind | Field | Used by |
-|------|-------|---------|
-| Bool | `required: true/false` | `secret_scanning`, `two_factor_required`, … |
-| String | `allowed_values: [...]` | `default_member_permission`, `default_workflow_permissions` |
-| Count | `min_count: N` | `security_manager_teams`, `rulesets` |
-
-The strict YAML decoder rejects unknown field names at load time, so typos
-(`expected:` instead of `required:`) fail loudly rather than silently.
-
----
-
-## CI/CD integration
-
-```yaml
-# .github/workflows/compliance.yml
-name: Compliance Scan
-on:
-  schedule:
-    - cron: '0 6 * * *'
-
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: make build
-      - name: Scan
-        env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
-        run: |
-          ./bin/ghcompliance scan ${{ github.repository_owner }} \
-            examples/policies/comprehensive.yaml \
-            > compliance-report.sarif
-      - uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: compliance-report.sarif
-```
-
----
+Pipe stdout into `github/codeql-action/upload-sarif` to surface findings in GitHub Code Scanning. On private repos without GHAS, the upload will fail; the SARIF is still produced.
 
 ## Development
 
-Prerequisites: Go 1.25+, golangci-lint v2.
-
-```bash
-make build       # build binary
-make check       # fmt, vet, lint, test (with race detector)
-make check-full  # check + govulncheck
+```
+make check       # fmt, vet, lint, test (race detector)
+make check-full  # above + govulncheck
 ```
 
-Architecture: `internal/collector/` (GitHub API) → `internal/policy/` (YAML load + evaluation)
-→ `internal/report/` (SARIF generation). See [`docs/spec/`](docs/spec/) for the load-bearing
-design specs; property tests pin the invariants defined there.
-
----
+`internal/collector` → `internal/policy` → `internal/report`. Design specs in [`docs/spec/`](docs/spec/); property tests pin the invariants defined there.
 
 ## License
 
