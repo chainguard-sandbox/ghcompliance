@@ -10,6 +10,7 @@ examples/
     ├── minimal.yaml        # Basic security baseline
     ├── comprehensive.yaml  # All available controls (reference)
     ├── soc2-focused.yaml   # SOC 2 Trust Service Criteria mapping
+    ├── cra-focused.yaml    # EU Cyber Resilience Act (CRA) mapping
     ├── org-defaults.yaml   # Org-level default policy
     └── repo-override.yaml  # Per-repo policy override
 ```
@@ -70,6 +71,18 @@ Each rule's `message` includes the SOC 2 criterion for audit evidence.
 
 ```bash
 ghcompliance scan myorg examples/policies/soc2-focused.yaml > soc2-report.sarif
+```
+
+### cra-focused.yaml
+
+Controls mapped to the EU Cyber Resilience Act (EU 2024/2847), specifically
+Annex I essential requirements and Art. 13 manufacturer obligations. Covers
+access control (`ANNEX I(2)(c)`), secure-by-default (`ANNEX I(2)(b)`),
+vulnerability management (`ANNEX I Part II(2)`), attack surface reduction
+(`ANNEX I(2)(i)`), and third-party component due diligence (`Art.13(5)`).
+
+```bash
+ghcompliance scan myorg examples/policies/cra-focused.yaml > cra-report.sarif
 ```
 
 ### org-defaults.yaml / repo-override.yaml
