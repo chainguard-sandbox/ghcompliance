@@ -385,7 +385,14 @@ func (e *Evaluator) EvaluateRepo(controls *collector.RepoControls, repoPolicy *R
 		} else {
 			result := ruleResult("rulesets", []string{"repo.rulesets"},
 				repoPolicy.Rulesets.Severity, compliance.OutcomePass, loc)
-			rulesetCount := len(controls.Rulesets)
+			// Count only active rulesets — disabled or evaluate-mode rulesets
+			// do not block changes and do not satisfy a change-control requirement.
+			rulesetCount := 0
+			for _, rs := range controls.Rulesets {
+				if rs.Enforcement == "active" {
+					rulesetCount++
+				}
+			}
 			if rulesetCount < repoPolicy.Rulesets.MinCount {
 				result.Outcome = compliance.OutcomeFail
 				result.Expected = repoPolicy.Rulesets.MinCount

@@ -121,7 +121,7 @@ spec:
       message: "Secret scanning must be enabled"
 ```
 
-Starting points: [`examples/policies/`](examples/policies/) contains `minimal.yaml`, `comprehensive.yaml`, `soc2-focused.yaml`, `org-defaults.yaml`, and `repo-override.yaml`.
+Starting points: [`examples/policies/`](examples/policies/) contains `minimal.yaml`, `comprehensive.yaml`, `soc2-focused.yaml`, `cra-focused.yaml`, `org-defaults.yaml`, and `repo-override.yaml`.
 
 ## SARIF output
 
