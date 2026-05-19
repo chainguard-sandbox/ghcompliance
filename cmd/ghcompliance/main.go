@@ -130,6 +130,11 @@ Examples:
 		ctx := context.Background()
 		logger := getLogger()
 
+		if sensitiveFlag {
+			logger.WarnContext(ctx, "sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
+				"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+		}
+
 		// Parse arguments: detect inventory file, policy file, and targets
 		var inventoryFile string
 		var policyFile string
@@ -295,6 +300,12 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := context.Background()
 		logger := getLogger()
+
+		if sensitiveFlag {
+			logger.WarnContext(ctx, "sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
+				"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+		}
+
 		ghClient := getClient(getToken(), logger)
 
 		if len(args) == 1 && !isRepoTarget(args[0]) {
