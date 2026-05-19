@@ -43,6 +43,22 @@ func init() {
 		"collect identity-level PII: collaborator lists (with 2FA status), invitation emails, fine-grained PAT details")
 }
 
+// checkSensitive validates --sensitive usage and emits the appropriate signal.
+// If stdout is a terminal (data would go nowhere safe), it errors and exits.
+// Otherwise it warns once at startup — every run, for the audit trail.
+func checkSensitive(logger *clog.Logger) {
+	fi, err := os.Stdout.Stat()
+	if err == nil && (fi.Mode()&os.ModeCharDevice) != 0 {
+		// stdout is a terminal — operator hasn't redirected output anywhere.
+		// Refuse: sensitive PII must not be printed to a terminal.
+		fmt.Fprintln(os.Stderr, "Error: --sensitive requires output to be redirected to a file or pipe, not a terminal")
+		fmt.Fprintln(os.Stderr, "  Example: ghcompliance --sensitive inventory ORGNAME > inventory.json")
+		os.Exit(2)
+	}
+	logger.Warn("sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
+		"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+}
+
 // Helper functions
 
 func getToken() string {
@@ -129,6 +145,10 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := context.Background()
 		logger := getLogger()
+
+		if sensitiveFlag {
+			checkSensitive(logger)
+		}
 
 		// Parse arguments: detect inventory file, policy file, and targets
 		var inventoryFile string
@@ -295,6 +315,11 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := context.Background()
 		logger := getLogger()
+
+		if sensitiveFlag {
+			checkSensitive(logger)
+		}
+
 		ghClient := getClient(getToken(), logger)
 
 		if len(args) == 1 && !isRepoTarget(args[0]) {
