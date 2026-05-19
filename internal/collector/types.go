@@ -3,7 +3,7 @@ package collector
 
 import "time"
 
-// CollectorOptions controls optional collection behaviour.
+// CollectorOptions controls optional collection behavior.
 type CollectorOptions struct {
 	// Sensitive enables collection of identity-level PII: outside collaborator
 	// lists (including individual 2FA status), pending invitation email addresses,
