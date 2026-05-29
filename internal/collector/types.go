@@ -25,15 +25,16 @@ const (
 
 // CollectionMetadata contains information about the collection process.
 //
-// Historically this struct also declared FieldsCollected, FieldsAttempted,
+// Historically this struct declared FieldsCollected, FieldsAttempted,
 // CompletenessRatio, and APICallsMade — none of which was ever written.
 // They were removed as part of invariant I2: a structurally-always-zero
-// metric is a lie in waiting. If a completeness signal becomes valuable,
-// add it with the producer wired in at the same commit.
+// metric is a lie in waiting. APICallsCount is the successor to APICallsMade;
+// unlike its predecessor it is always written (see newCountingClient).
 type CollectionMetadata struct {
-	ScanStatus ScanStatus          `json:"scan_status"`
-	DurationMS int64               `json:"duration_ms"`
-	Warnings   []CollectionWarning `json:"warnings,omitempty"`
+	ScanStatus    ScanStatus          `json:"scan_status"`
+	DurationMS    int64               `json:"duration_ms"`
+	APICallsCount int                 `json:"api_calls_count,omitempty"`
+	Warnings      []CollectionWarning `json:"warnings,omitempty"`
 }
 
 // CollectionWarning represents a non-fatal issue during collection.

@@ -14,9 +14,13 @@ const (
 	// Based on ghcheck production data: org settings, security managers, webhooks, etc.
 	OrgOverheadCalls = 7
 
-	// MaxAPICallsPerRepo is the worst-case API calls per repository.
-	// Conservative estimate: base 18-20 calls + ~5 environments.
-	// Based on ghcheck production measurements with full admin access.
+	// MaxAPICallsPerRepo is the per-repo API call budget used by CheckRateLimit.
+	// Baseline (measured in TestCollectRepo_APICallCount): 19 calls for a public
+	// repo with full admin access, zero rulesets, single page on all list
+	// endpoints, sensitive=false. Private repos make 18 (no PVR endpoint).
+	// Each ruleset adds 1 call (detail fetch). Paginating list endpoints
+	// (collaborators, teams, alert counts) add 1 call per extra page.
+	// 25 provides headroom for a typical repo with 1-3 rulesets and some pagination.
 	MaxAPICallsPerRepo = 25
 
 	// RateLimitBuffer is the safety margin to reserve.

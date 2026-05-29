@@ -112,6 +112,14 @@ func ScanOrg(ctx context.Context, client *ghclient.Client, org string, logger *c
 			defer func() { <-sem }() // release
 
 			controls, err := CollectRepo(ctx, client.Client, org, repoName, logger, copts)
+			if controls != nil && controls.CollectionMeta != nil &&
+				controls.CollectionMeta.APICallsCount > ghclient.MaxAPICallsPerRepo {
+				logger.WarnContext(ctx, "repo exceeded API call budget",
+					"repo", repoName,
+					"api_calls", controls.CollectionMeta.APICallsCount,
+					"budget", ghclient.MaxAPICallsPerRepo,
+				)
+			}
 			if err != nil {
 				logger.WarnContext(ctx, "failed to collect repo controls",
 					"org", org,

@@ -24,6 +24,9 @@ const (
 func CollectRepo(ctx context.Context, client *github.Client, org, repo string, logger *clog.Logger, opts CollectorOptions) (*RepoControls, error) {
 	startTime := time.Now()
 
+	// Wrap the client with a per-repo call counter; all try* helpers use this.
+	client, apiCounter := newCountingClient(client)
+
 	controls := &RepoControls{
 		CollectedAt:  time.Now().UTC().Truncate(time.Second),
 		Version:      version.Version,
@@ -49,6 +52,7 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 			addWarning(controls.CollectionMeta, "PERMISSION_DENIED", "repository",
 				fmt.Sprintf("HTTP %d on Repositories.Get: %v", resp.StatusCode, err))
 			finalizeScanStatus(controls.CollectionMeta, true)
+			controls.CollectionMeta.APICallsCount = apiCounter.count
 			controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 			return controls, nil // Return empty controls
 		}
@@ -71,9 +75,9 @@ func CollectRepo(ctx context.Context, client *github.Client, org, repo string, l
 	collectAlerts(ctx, client, org, repo, controls)
 
 	// Finalize metadata
+	controls.CollectionMeta.APICallsCount = apiCounter.count
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 	finalizeScanStatus(controls.CollectionMeta, false)
-	// TODO: Track fields_collected, fields_attempted, api_calls_made (I2)
 
 	return controls, nil
 }
