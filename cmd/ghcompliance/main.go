@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -34,6 +36,7 @@ func main() {
 }
 
 var sensitiveFlag bool
+var reposFile string
 
 func init() {
 	rootCmd.AddCommand(scanCmd)
@@ -41,6 +44,8 @@ func init() {
 	// --sensitive is a persistent flag so it applies to both subcommands.
 	rootCmd.PersistentFlags().BoolVar(&sensitiveFlag, "sensitive", false,
 		"collect identity-level PII: collaborator lists (with 2FA status), invitation emails, fine-grained PAT details")
+	inventoryCmd.Flags().StringVar(&reposFile, "repos-file", "",
+		"file of ORG/REPO targets, one per line; use - to read from stdin")
 }
 
 // Helper functions
@@ -101,6 +106,33 @@ func loadInventory(path string) (*collector.OrgScan, error) {
 	}
 
 	return &scan, nil
+}
+
+// loadReposFile reads ORG/REPO targets from a file, one per line.
+// Pass "-" to read from stdin. Blank lines and lines starting with "#" are ignored.
+func loadReposFile(path string) ([]string, error) {
+	var r io.Reader
+	if path == "-" {
+		r = os.Stdin
+	} else {
+		f, err := os.Open(path) //nolint:gosec // user-provided path is intentional for CLI
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		r = f
+	}
+
+	var repos []string
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		repos = append(repos, line)
+	}
+	return repos, scanner.Err()
 }
 
 // Commands
@@ -282,7 +314,7 @@ Examples:
 }
 
 var inventoryCmd = &cobra.Command{
-	Use:   "inventory [ORG | ORG/REPO...]",
+	Use:   "inventory [ORG | ORG/REPO...] [--repos-file FILE]",
 	Short: "Capture point-in-time snapshot of settings (JSON output)",
 	Long: `Capture an inventory snapshot of security settings for audit purposes.
 
@@ -295,8 +327,19 @@ Examples:
   ghcompliance inventory myorg
 
   # Inventory org settings + specific repos
-  ghcompliance inventory myorg/repo1 myorg/repo2`,
-	Args: cobra.MinimumNArgs(1),
+  ghcompliance inventory myorg/repo1 myorg/repo2
+
+  # Inventory repos listed in a file (one ORG/REPO per line)
+  ghcompliance inventory --repos-file repos.txt > inventory.json
+
+  # Same via stdin
+  cat repos.txt | ghcompliance inventory --repos-file - > inventory.json`,
+	Args: func(cmd *cobra.Command, args []string) error {
+		if reposFile == "" && len(args) == 0 {
+			return fmt.Errorf("requires at least one argument or --repos-file")
+		}
+		return nil
+	},
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := context.Background()
 		logger := getLogger()
@@ -304,6 +347,25 @@ Examples:
 		if sensitiveFlag {
 			logger.WarnContext(ctx, "sensitive output enabled — output contains personal data (logins, emails, PAT details); handle and store accordingly",
 				"fields", []string{"collaborator_logins", "invitation_emails", "pat_details"})
+		}
+
+		if reposFile != "" {
+			loaded, err := loadReposFile(reposFile)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error reading --repos-file: %v\n", err)
+				os.Exit(1)
+			}
+			if len(loaded) == 0 {
+				fmt.Fprintln(os.Stderr, "Error: --repos-file contained no targets")
+				os.Exit(1)
+			}
+			args = append(loaded, args...)
+			for _, arg := range args {
+				if !isRepoTarget(arg) {
+					fmt.Fprintf(os.Stderr, "Error: %q is not in ORG/REPO format; --repos-file requires ORG/REPO targets\n", arg)
+					os.Exit(1)
+				}
+			}
 		}
 
 		ghClient := getClient(getToken(), logger)
@@ -327,6 +389,12 @@ Examples:
 			// Repo mode - collect org settings once + specified repos
 			firstOrg, _, err := parseOrgRepo(args[0])
 			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+
+			// Pre-flight rate-limit check before any API calls.
+			if err := ghClient.CheckQuota(ctx, len(args)); err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
 			}

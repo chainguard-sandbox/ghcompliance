@@ -63,7 +63,7 @@ gets a separate 5,000-call-per-hour budget per installation (15,000 on GHEC).
 exchange via OIDC — no App credentials to manage. In a GitHub Actions workflow:
 
 ```yaml
-- uses: octo-sts/action@main
+- uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
   id: octo-sts
   with:
     scope: my-org
@@ -74,18 +74,23 @@ exchange via OIDC — no App credentials to manage. In a GitHub Actions workflow
   run: ./bin/ghcompliance inventory my-org > inventory.json
 ```
 
-For very large organizations, split the inventory into batches using the helper
-script and then evaluate each batch offline:
+When inventorying a specific subset of repos, or when the org is large enough
+to exhaust a token's hourly budget in a single run, use `--repos-file`:
 
 ```bash
-# Capture in batches (requires gh CLI for rate-limit checks)
-INVENTORY_REPOS=repos.txt BATCH_SIZE=150 bash scripts/run-inventory.sh
+# repos.txt: one ORG/REPO per line, up to ~160 repos per 5k-call token
+./bin/ghcompliance inventory --repos-file repos.txt > inventory.json
 
-# Evaluate each batch against a policy
-for f in data/batch-*.json; do
-  ./bin/ghcompliance scan "$f" policy.yaml
-done > combined.sarif
+# Evaluate against a policy
+./bin/ghcompliance scan inventory.json policy.yaml > report.sarif
 ```
+
+The tool budgets 25 API calls per repository and runs a pre-flight check before
+collecting repos (baseline is 19 calls for a minimal repo; each ruleset and each
+extra page of alerts adds one more). A 5,000-call hourly budget covers roughly
+160 repos before the pre-flight check refuses to start. For orgs larger than
+that, split `repos.txt` into chunks of ~150 repos and run once per hourly
+window, then combine the resulting inventory files before scanning.
 
 ## Two commands
 
