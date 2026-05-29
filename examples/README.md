@@ -221,6 +221,11 @@ jobs:
         run: go build -o ghcompliance ./cmd/ghcompliance
 
       - name: Run compliance scan
+        # exit 0 = clean, exit 1 = violations found, exit 2 = tool error.
+        # continue-on-error so the upload step always runs and SARIF is visible
+        # in Code Scanning even when violations are present.
+        continue-on-error: true
+        id: scan
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
@@ -229,12 +234,18 @@ jobs:
             > compliance-report.sarif
 
       - name: Upload to Code Scanning
-        # continue-on-error: upload fails on private repos without GHAS;
-        # the SARIF is still produced and the scan exit code is still meaningful.
+        # continue-on-error: upload fails on private repos without GHAS.
+        # if: always() ensures this runs even when the scan step found violations.
+        if: always()
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: compliance-report.sarif
+
+      - name: Fail job if violations found
+        # Re-surface exit 1 as a job failure after the upload completes.
+        if: steps.scan.outcome == 'failure'
+        run: exit 1
 ```
 
 ---
