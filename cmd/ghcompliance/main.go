@@ -43,6 +43,11 @@ var reposFile string
 func init() {
 	rootCmd.AddCommand(scanCmd)
 	rootCmd.AddCommand(inventoryCmd)
+	rootCmd.AddCommand(versionCmd)
+	// Enable `ghcompliance --version`; the `version` subcommand prints the
+	// same detail. Both make version.Info()/BuildDate observable at runtime.
+	rootCmd.Version = version.Version
+	rootCmd.SetVersionTemplate(version.Info() + "\n")
 	// --sensitive is a persistent flag so it applies to both subcommands.
 	rootCmd.PersistentFlags().BoolVar(&sensitiveFlag, "sensitive", false,
 		"collect identity-level PII: collaborator lists (with 2FA status), invitation emails, fine-grained PAT details")
@@ -367,6 +372,15 @@ Examples:
 				os.Exit(1)
 			}
 		}
+	},
+}
+
+var versionCmd = &cobra.Command{
+	Use:   "version",
+	Short: "Print version information",
+	Args:  cobra.NoArgs,
+	Run: func(cmd *cobra.Command, _ []string) {
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), version.Info())
 	},
 }
 

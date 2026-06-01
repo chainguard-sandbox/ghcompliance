@@ -1,9 +1,24 @@
 package main
 
 import (
+	"bytes"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/chainguard-sandbox/ghcompliance/internal/version"
 )
+
+func TestVersionCommand(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	versionCmd.SetOut(&buf)
+	versionCmd.Run(versionCmd, nil)
+	got := strings.TrimSpace(buf.String())
+	if got != version.Info() {
+		t.Errorf("version output = %q, want %q", got, version.Info())
+	}
+}
 
 func TestParseOrgRepo(t *testing.T) {
 	t.Parallel()
