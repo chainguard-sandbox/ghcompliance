@@ -100,6 +100,17 @@ window, then combine the resulting inventory files before scanning.
 
 The split is intentional: one snapshot, many policy evaluations, zero redundant API calls.
 
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0`  | Success — scan completed with no policy violations (or inventory written) |
+| `1`  | `scan` completed and found at least one policy violation (SARIF still written to stdout) |
+| `2`  | Tool error — the run could not complete (bad arguments, missing token, insufficient API quota, API failure) |
+
+Only `scan` returns `1`. This lets a CI step gate on violations (`exit 1`)
+while still distinguishing them from a tool failure (`exit 2`).
+
 ## Policy format
 
 Three rule kinds:

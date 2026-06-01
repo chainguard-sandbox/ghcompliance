@@ -30,8 +30,10 @@ var rootCmd = &cobra.Command{
 }
 
 func main() {
+	// Cobra prints the error; exit 2 marks a usage/tool error (see the exit
+	// code contract documented on exitToolError).
 	if err := rootCmd.Execute(); err != nil {
-		os.Exit(1)
+		os.Exit(2)
 	}
 }
 
@@ -53,10 +55,17 @@ func init() {
 func getToken() string {
 	token := cmp.Or(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN"))
 	if token == "" {
-		fmt.Fprintln(os.Stderr, "Error: GH_TOKEN or GITHUB_TOKEN environment variable not set")
-		os.Exit(1)
+		exitToolError("Error: GH_TOKEN or GITHUB_TOKEN environment variable not set\n")
 	}
 	return token
+}
+
+// exitToolError reports a tool failure to stderr and exits with code 2.
+// Exit codes: 0 = success, 1 = scan completed with policy violations,
+// 2 = the tool could not complete (bad input, missing token, API error).
+func exitToolError(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format, args...)
+	os.Exit(2)
 }
 
 func getLogger() *clog.Logger {
@@ -289,8 +298,12 @@ Examples:
 			// All targets must share one org: org settings are collected once.
 			firstOrg, err := requireSingleOrg(targets)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(2)
+				exitToolError("Error: %v\n", err)
+			}
+
+			// Pre-flight rate-limit check before any API calls (parity with inventory).
+			if err := ghClient.CheckQuota(ctx, len(targets)); err != nil {
+				exitToolError("Error: %v\n", err)
 			}
 
 			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
@@ -396,18 +409,15 @@ Examples:
 		if reposFile != "" {
 			loaded, err := loadReposFile(reposFile)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error reading --repos-file: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error reading --repos-file: %v\n", err)
 			}
 			if len(loaded) == 0 {
-				fmt.Fprintln(os.Stderr, "Error: --repos-file contained no targets")
-				os.Exit(1)
+				exitToolError("Error: --repos-file contained no targets\n")
 			}
 			args = append(loaded, args...)
 			for _, arg := range args {
 				if !isRepoTarget(arg) {
-					fmt.Fprintf(os.Stderr, "Error: %q is not in ORG/REPO format; --repos-file requires ORG/REPO targets\n", arg)
-					os.Exit(1)
+					exitToolError("Error: %q is not in ORG/REPO format; --repos-file requires ORG/REPO targets\n", arg)
 				}
 			}
 		}
@@ -421,13 +431,11 @@ Examples:
 
 			scan, err := collector.ScanOrg(ctx, ghClient, org, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error inventorying org: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error inventorying org: %v\n", err)
 			}
 
 			if err := outputJSON(scan); err != nil {
-				fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error marshaling JSON: %v\n", err)
 			}
 		} else {
 			// Repo mode - collect org settings once + specified repos.
@@ -435,14 +443,12 @@ Examples:
 			// repos keyed by bare name would otherwise collide across orgs).
 			firstOrg, err := requireSingleOrg(args)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error: %v\n", err)
 			}
 
 			// Pre-flight rate-limit check before any API calls.
 			if err := ghClient.CheckQuota(ctx, len(args)); err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error: %v\n", err)
 			}
 
 			// Build OrgScan structure for consistent output format
@@ -458,8 +464,7 @@ Examples:
 			logger.InfoContext(ctx, "collecting org settings", "org", firstOrg)
 			orgControls, err := collector.CollectOrg(ctx, ghClient.Client, firstOrg, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error collecting org controls: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error collecting org controls: %v\n", err)
 			}
 			scan.OrgSettings = orgControls
 
@@ -467,16 +472,14 @@ Examples:
 			for _, target := range args {
 				org, repo, err := parseOrgRepo(target)
 				if err != nil {
-					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-					os.Exit(1)
+					exitToolError("Error: %v\n", err)
 				}
 
 				logger.InfoContext(ctx, "collecting repo controls", "org", org, "repo", repo)
 
 				controls, err := collector.CollectRepo(ctx, ghClient.Client, org, repo, logger, collector.CollectorOptions{Sensitive: sensitiveFlag})
 				if err != nil {
-					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
-					os.Exit(1)
+					exitToolError("Error collecting repo controls: %v\n", err)
 				}
 
 				scan.Repositories[repo] = controls
@@ -484,8 +487,7 @@ Examples:
 
 			scan.ScanCompletedAt = time.Now().UTC().Truncate(time.Second)
 			if err := outputJSON(scan); err != nil {
-				fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
-				os.Exit(1)
+				exitToolError("Error marshaling JSON: %v\n", err)
 			}
 		}
 	},
