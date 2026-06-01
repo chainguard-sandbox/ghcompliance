@@ -103,7 +103,7 @@ apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicy        # or CompliancePolicyOverride for per-repo
 metadata:
   name: my-policy
-  organization: my-org        # required for CompliancePolicy
+  organization: my-org        # organization or repository is required
 
 spec:
   organization:
@@ -139,7 +139,16 @@ The strict YAML decoder rejects unknown field names, so a typo (`expected:` inst
 |---------|-----------|-------------|
 | `two_factor_required` | bool | Require 2FA for all members |
 | `default_member_permission` | string | Default repo permission (`read`/`write`/`admin`/`none`) |
+| `member_can_create_repos` | bool | Whether members may create repositories |
+| `member_can_fork_private_repos` | bool | Whether members may fork private/internal repos |
+| `web_commit_signoff_required` | bool | Require sign-off on web commits org-wide |
 | `security_manager_teams` | count | Minimum number of security manager teams |
+| `secret_scanning_enabled_for_new_repos` | bool | Secret scanning on by default for new repos |
+| `secret_scanning_push_protection_enabled_for_new_repos` | bool | Push protection on by default for new repos |
+| `dependabot_alerts_enabled_for_new_repos` | bool | Dependabot alerts on by default for new repos |
+| `dependabot_security_updates_enabled_for_new_repos` | bool | Dependabot security updates on by default for new repos |
+| `dependency_graph_enabled_for_new_repos` | bool | Dependency graph on by default for new repos |
+| `advanced_security_enabled_for_new_repos` | bool | Advanced Security on by default for new repos |
 
 ### Repository Controls
 
@@ -148,11 +157,15 @@ The strict YAML decoder rejects unknown field names, so a typo (`expected:` inst
 | `secret_scanning` | bool | GitHub secret scanning enabled |
 | `push_protection` | bool | Push protection for secrets |
 | `dependabot_alerts` | bool | Dependabot vulnerability alerts |
+| `advanced_security` | bool | GitHub Advanced Security enabled |
+| `web_commit_signoff` | bool | Require sign-off on web commits |
 | `has_codeowners` | bool | CODEOWNERS file present |
 | `sha_pinning_required` | bool | GitHub Actions must use SHA-pinned actions |
 | `default_workflow_permissions` | string | Workflow token permission (`read`/`write`) |
 | `fork_pr_workflow_permissions` | object | Fork PR workflow settings (see below) |
+| `branch_protection` | object | Branch protection requirements (see below) |
 | `rulesets` | count | Minimum number of repository rulesets |
+| `alerts` | object | Maximum open alert counts (see below) |
 
 #### Fork PR Workflow Permissions
 
@@ -167,6 +180,47 @@ fork_pr_workflow_permissions:
   send_secrets_and_variables:
     required: false
     severity: critical
+```
+
+#### Branch Protection
+
+```yaml
+branch_protection:
+  required_approving_review_count:
+    min_count: 1
+    severity: high
+  require_code_owner_reviews:
+    required: true
+    severity: medium
+  dismiss_stale_reviews:
+    required: true
+    severity: low
+  enforce_admins:
+    required: true
+    severity: medium
+  require_linear_history:
+    required: false
+    severity: low
+  allow_force_pushes:
+    required: false
+    severity: high
+  allow_deletions:
+    required: false
+    severity: high
+```
+
+#### Alert Thresholds
+
+```yaml
+alerts:
+  secret_scanning:
+    max_open: 0
+    severity: critical
+  dependabot:
+    max_open_critical: 0
+    max_open_high: 0
+    max_open_medium: 5
+    severity: high
 ```
 
 ---
@@ -260,7 +314,9 @@ jobs:
 
 ## Troubleshooting
 
-**`unknown field 'xyz'`** — The strict YAML decoder rejects unrecognized fields. Check
+**`field <name> not found in type policy.<Type>`** — The strict YAML decoder rejects
+unrecognized fields (e.g. a typo like `expected:` instead of `required:`). The error
+names the offending line and field; check
 [comprehensive.yaml](policies/comprehensive.yaml) for valid field names.
 
 **`expected: true` not recognized** — Bool rules use `required: true/false`, not `expected`.

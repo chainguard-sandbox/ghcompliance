@@ -6,7 +6,7 @@ way to know whether those settings match their security policy — or to produce
 that they did at a point in time. This tool captures ~50 of the most security-critical
 ones and checks them against a policy you write. It never changes any setting.
 
-[![CI](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml/badge.svg)](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/tests.yml)
+[![CI](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/test.yaml/badge.svg)](https://github.com/chainguard-sandbox/ghcompliance/actions/workflows/test.yaml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 [OpenSSF Scorecard](https://github.com/ossf/scorecard) grades OSS project hygiene
@@ -16,9 +16,11 @@ ghcompliance does neither: it is a read-only auditor against a policy you contro
 
 ## What it checks
 
-Org-level: 2FA enforcement, default member permission, security manager teams, fine-grained PAT policy.
+Org-level: 2FA enforcement, default member permission, security manager team count, member repo-creation and private-fork permissions, web commit sign-off, and security defaults applied to new repos (secret scanning, push protection, Dependabot alerts/updates, dependency graph, advanced security).
 
-Repo-level: secret scanning, push protection, Dependabot alerts, SHA pinning required for Actions, default workflow permissions, fork PR workflow permissions (4 sub-settings), rulesets count, CODEOWNERS presence, open alert counts (secret scanning / Dependabot / code scanning) by severity.
+Repo-level: secret scanning, push protection, Dependabot alerts, advanced security, web commit sign-off, SHA pinning required for Actions, default workflow permissions, fork PR workflow permissions (3 sub-settings), branch protection (approvals, code-owner review, and more), rulesets count, CODEOWNERS presence, and open alert-count thresholds (secret scanning / Dependabot) by severity.
+
+Fine-grained PAT details and code-scanning alert counts are captured in the inventory but are not yet policy-checkable.
 
 ## Installation
 
