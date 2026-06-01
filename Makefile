@@ -126,7 +126,7 @@ run:  ## Run application (use ARGS="...")
 scan:  ## Run compliance scan (requires GH_TOKEN, ORG)
 	@test -n "$(GH_TOKEN)" || (echo "Error: GH_TOKEN not set" && exit 1)
 	@test -n "$(ORG)" || (echo "Error: ORG not set. Use: make scan ORG=myorg" && exit 1)
-	go run ./cmd/ghcompliance scan --org $(ORG) --policy examples/policies/org-defaults.yaml
+	go run ./cmd/ghcompliance scan $(ORG) examples/policies/org-defaults.yaml
 
 ##
 ## Setup
