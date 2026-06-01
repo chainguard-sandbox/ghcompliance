@@ -84,6 +84,49 @@ func isRepoTarget(target string) bool {
 	return strings.Contains(target, "/")
 }
 
+// requireSingleOrg verifies every target is a valid ORG/REPO and that all
+// targets share one organization, returning that org. Multi-org batches are
+// rejected: repo mode collects org-level settings once for a single org and
+// keys repositories by bare name, so mixing orgs would silently apply the
+// wrong org settings and collide same-named repos across orgs. Run separate
+// invocations per org instead.
+func requireSingleOrg(targets []string) (string, error) {
+	if len(targets) == 0 {
+		return "", fmt.Errorf("no repository targets provided")
+	}
+	firstOrg, _, err := parseOrgRepo(targets[0])
+	if err != nil {
+		return "", err
+	}
+	for _, target := range targets[1:] {
+		org, _, err := parseOrgRepo(target)
+		if err != nil {
+			return "", err
+		}
+		if org != firstOrg {
+			return "", fmt.Errorf("all targets must belong to the same organization; got %q and %q (run a separate invocation per org)", firstOrg, org)
+		}
+	}
+	return firstOrg, nil
+}
+
+// classifyScanArgs routes scan arguments by suffix: *.json is an inventory
+// snapshot, *.yaml/*.yml is a policy file, and anything else is a scan target
+// (ORG or ORG/REPO).
+func classifyScanArgs(args []string) (inventoryFile, policyFile string, targets []string) {
+	for _, arg := range args {
+		switch {
+		case strings.HasSuffix(arg, ".json"):
+			inventoryFile = arg
+		case strings.HasSuffix(arg, ".yaml") || strings.HasSuffix(arg, ".yml"):
+			policyFile = arg
+		default:
+			targets = append(targets, arg)
+		}
+	}
+	return inventoryFile, policyFile, targets
+}
+
 func outputJSON(data any) error {
 	bytes, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
@@ -168,20 +211,7 @@ Examples:
 		}
 
 		// Parse arguments: detect inventory file, policy file, and targets
-		var inventoryFile string
-		var policyFile string
-		var targets []string
-
-		for _, arg := range args {
-			switch {
-			case strings.HasSuffix(arg, ".json"):
-				inventoryFile = arg
-			case strings.HasSuffix(arg, ".yaml") || strings.HasSuffix(arg, ".yml"):
-				policyFile = arg
-			default:
-				targets = append(targets, arg)
-			}
-		}
+		inventoryFile, policyFile, targets := classifyScanArgs(args)
 
 		// Load policy
 		var pol *policy.CompliancePolicy
@@ -251,8 +281,8 @@ Examples:
 			// Repo mode: scan specific repositories live
 			ghClient := getClient(getToken(), logger)
 
-			// Get org from first target and collect org settings once
-			firstOrg, _, err := parseOrgRepo(targets[0])
+			// All targets must share one org: org settings are collected once.
+			firstOrg, err := requireSingleOrg(targets)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(2)
@@ -386,8 +416,10 @@ Examples:
 				os.Exit(1)
 			}
 		} else {
-			// Repo mode - collect org settings once + specified repos
-			firstOrg, _, err := parseOrgRepo(args[0])
+			// Repo mode - collect org settings once + specified repos.
+			// All targets must share one org (org settings collected once;
+			// repos keyed by bare name would otherwise collide across orgs).
+			firstOrg, err := requireSingleOrg(args)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
