@@ -22,6 +22,8 @@ const (
 )
 
 // defaultRuleDescriptions provides human-readable descriptions for each rule.
+//
+//nolint:gosec // G101 false positive: SARIF rule-ID→description map, contains no credentials
 var defaultRuleDescriptions = map[string]string{
 	// Organization rules
 	"org.two_factor_required":       "two-factor authentication must be enforced for all organization members",

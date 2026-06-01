@@ -125,6 +125,13 @@ linters:
           - misspell
           - whitespace
 
+      # G117 false positive: go-github's SecretScanningAlert.Secret field in
+      # test fixtures is an API response shape, not a marshaled credential.
+      - path: "_test\\.go"
+        text: "G117"
+        linters:
+          - gosec
+
 formatters:
   # Enable specific formatters
   enable:

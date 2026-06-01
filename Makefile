@@ -134,7 +134,7 @@ scan:  ## Run compliance scan (requires GH_TOKEN, ORG)
 
 .PHONY: setup-golangci-lint
 setup-golangci-lint:  ## Install golangci-lint
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
 
 .PHONY: setup-goimports
 setup-goimports:  ## Install goimports
