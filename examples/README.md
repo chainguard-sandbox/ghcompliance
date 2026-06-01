@@ -207,13 +207,21 @@ on:
   schedule:
     - cron: '0 6 * * *'
 
+# Least privilege: grant only what the job uses.
+permissions: {}
+
 jobs:
   scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read          # actions/checkout
+      security-events: write  # upload SARIF to Code Scanning
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to a commit SHA (with a version comment) so a
+      # compromised or retagged release cannot silently change behavior.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5 # v6.2.0
         with:
           go-version-file: go.mod
 
@@ -238,7 +246,7 @@ jobs:
         # if: always() ensures this runs even when the scan step found violations.
         if: always()
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@03e4368ac7daa2bd82b3e85262f3bf87ee112f57 # v3
         with:
           sarif_file: compliance-report.sarif
 
