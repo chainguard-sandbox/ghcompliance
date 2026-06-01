@@ -91,8 +91,16 @@ type Run struct {
 
 // Invocation represents an invocation of the tool.
 type Invocation struct {
-	ExecutionSuccessful bool   `json:"executionSuccessful"`
-	EndTimeUTC          string `json:"endTimeUtc,omitempty"`
+	ExecutionSuccessful bool                  `json:"executionSuccessful"`
+	EndTimeUTC          string                `json:"endTimeUtc,omitempty"`
+	Properties          *InvocationProperties `json:"properties,omitempty"`
+}
+
+// InvocationProperties carries ghcompliance-specific invocation metadata.
+// It is emitted only when there is something noteworthy to record (e.g. an
+// incomplete scan).
+type InvocationProperties struct {
+	ScanStatus string `json:"scan_status,omitempty"`
 }
 
 // Tool captures information about the analysis tool.
@@ -209,8 +217,19 @@ func GenerateOrgSARIF(results []policy.EvaluationResult, pol *policy.ComplianceP
 	return GenerateSARIF(orgResults, pol)
 }
 
-// GenerateSARIF converts evaluation results and policy into SARIF v2.1.0 format.
+// GenerateSARIF converts evaluation results and policy into SARIF v2.1.0
+// format, assuming a complete scan. Use GenerateSARIFWithStatus to record a
+// partial or failed collection.
 func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy) (*Log, error) {
+	return GenerateSARIFWithStatus(results, pol, "complete")
+}
+
+// GenerateSARIFWithStatus is like GenerateSARIF but records collection
+// completeness (collector spec §4.2). A scanStatus other than "complete"
+// (or empty) sets the invocation's executionSuccessful to false and records
+// scan_status as an invocation property, so downstream tools can flag that
+// the report does not reflect a fully observed scan.
+func GenerateSARIFWithStatus(results []policy.EvaluationResult, pol *policy.CompliancePolicy, scanStatus string) (*Log, error) {
 	rules, ruleIndex := buildRulesFromPolicy(pol)
 
 	sarifResults := make([]Result, 0)
@@ -287,6 +306,15 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 		sarifResults = append(sarifResults, sarifResult)
 	}
 
+	complete := scanStatus == "" || scanStatus == "complete"
+	invocation := Invocation{
+		ExecutionSuccessful: complete,
+		EndTimeUTC:          time.Now().UTC().Format(time.RFC3339),
+	}
+	if !complete {
+		invocation.Properties = &InvocationProperties{ScanStatus: scanStatus}
+	}
+
 	return &Log{
 		Version: "2.1.0",
 		Schema:  SchemaURL,
@@ -300,13 +328,8 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 						Rules:          rules,
 					},
 				},
-				Invocations: []Invocation{
-					{
-						ExecutionSuccessful: true,
-						EndTimeUTC:          time.Now().UTC().Format(time.RFC3339),
-					},
-				},
-				Results: sarifResults,
+				Invocations: []Invocation{invocation},
+				Results:     sarifResults,
 			},
 		},
 	}, nil

@@ -124,6 +124,46 @@ func TestSARIFFailingMessageUsesDescription(t *testing.T) {
 	}
 }
 
+// TestSARIFScanStatus verifies that collection completeness is surfaced in
+// the SARIF invocation (collector spec §4.2): non-complete scans set
+// executionSuccessful=false and record scan_status; complete scans do not.
+func TestSARIFScanStatus(t *testing.T) {
+	t.Parallel()
+	pol := &policy.CompliancePolicy{APIVersion: policy.PolicyAPIVersion, Kind: policy.KindCompliancePolicy}
+	tests := []struct {
+		status         string
+		wantSuccessful bool
+		wantProperty   string // "" means no Properties expected
+	}{
+		{"complete", true, ""},
+		{"", true, ""},
+		{"partial", false, "partial"},
+		{"failed", false, "failed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.status, func(t *testing.T) {
+			t.Parallel()
+			log, err := GenerateSARIFWithStatus(nil, pol, tc.status)
+			if err != nil {
+				t.Fatalf("GenerateSARIFWithStatus: %v", err)
+			}
+			inv := log.Runs[0].Invocations[0]
+			if inv.ExecutionSuccessful != tc.wantSuccessful {
+				t.Errorf("executionSuccessful = %v, want %v", inv.ExecutionSuccessful, tc.wantSuccessful)
+			}
+			if tc.wantProperty == "" {
+				if inv.Properties != nil {
+					t.Errorf("Properties = %+v, want nil for status %q", inv.Properties, tc.status)
+				}
+			} else {
+				if inv.Properties == nil || inv.Properties.ScanStatus != tc.wantProperty {
+					t.Errorf("Properties.ScanStatus = %+v, want %q", inv.Properties, tc.wantProperty)
+				}
+			}
+		})
+	}
+}
+
 // TestSARIFRuleRegistrationCoversAllEmittedIDs is the regression guard
 // against the C6 finding: every ControlID/policyID the evaluator emits
 // MUST have a corresponding entry in buildRulesFromPolicy. Without it,

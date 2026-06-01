@@ -47,6 +47,46 @@ type OrgScan struct {
 	Repositories map[string]*RepoControls `json:"repositories"`
 }
 
+// statusSeverity orders ScanStatus from least to most severe so the worst
+// outcome can be selected. Empty/unknown sorts as complete (0).
+func statusSeverity(s ScanStatus) int {
+	switch s {
+	case ScanStatusFailed:
+		return 2
+	case ScanStatusPartial:
+		return 1
+	default: // ScanStatusComplete or empty
+		return 0
+	}
+}
+
+// WorstStatus returns the most severe ScanStatus among the inputs, ordered
+// failed > partial > complete. With no inputs it returns ScanStatusComplete.
+func WorstStatus(statuses ...ScanStatus) ScanStatus {
+	worst := ScanStatusComplete
+	for _, s := range statuses {
+		if statusSeverity(s) > statusSeverity(worst) {
+			worst = s
+		}
+	}
+	return worst
+}
+
+// OrgScanStatus returns the worst ScanStatus across an OrgScan's org settings
+// and every repository. A nil CollectionMeta is treated as complete.
+func OrgScanStatus(scan *OrgScan) ScanStatus {
+	var statuses []ScanStatus
+	if scan.OrgSettings != nil && scan.OrgSettings.CollectionMeta != nil {
+		statuses = append(statuses, scan.OrgSettings.CollectionMeta.ScanStatus)
+	}
+	for _, rc := range scan.Repositories {
+		if rc != nil && rc.CollectionMeta != nil {
+			statuses = append(statuses, rc.CollectionMeta.ScanStatus)
+		}
+	}
+	return WorstStatus(statuses...)
+}
+
 // ScanOrg performs a complete organization scan (org + all repos).
 // The returned OrgScan is a union of point-observations, not an atomic
 // snapshot — see OrgScan's docstring and docs/spec/collector.md §6 (I9).

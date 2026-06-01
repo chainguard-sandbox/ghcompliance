@@ -229,6 +229,9 @@ Examples:
 
 		var allResults []policy.EvaluationResult
 		evaluator := policy.NewEvaluator(pol)
+		// Track collection completeness so the SARIF report can flag a
+		// partial/failed scan rather than presenting it as authoritative.
+		scanStatus := collector.ScanStatusComplete
 
 		if inventoryFile != "" {
 			// Scan from inventory file
@@ -239,6 +242,7 @@ Examples:
 				fmt.Fprintf(os.Stderr, "Error loading inventory: %v\n", err)
 				os.Exit(2)
 			}
+			scanStatus = collector.OrgScanStatus(scan)
 
 			// Evaluate org controls
 			if scan.OrgSettings != nil {
@@ -265,6 +269,7 @@ Examples:
 				fmt.Fprintf(os.Stderr, "Error scanning org: %v\n", err)
 				os.Exit(2)
 			}
+			scanStatus = collector.OrgScanStatus(scan)
 
 			// Evaluate org controls
 			if scan.OrgSettings != nil {
@@ -299,6 +304,11 @@ Examples:
 			orgResults := evaluator.EvaluateOrg(orgControls)
 			allResults = append(allResults, orgResults...)
 
+			statuses := []collector.ScanStatus{}
+			if orgControls.CollectionMeta != nil {
+				statuses = append(statuses, orgControls.CollectionMeta.ScanStatus)
+			}
+
 			// Collect and evaluate each repo
 			for _, target := range targets {
 				org, repo, err := parseOrgRepo(target)
@@ -314,13 +324,17 @@ Examples:
 					fmt.Fprintf(os.Stderr, "Error collecting repo controls: %v\n", err)
 					os.Exit(2)
 				}
+				if controls.CollectionMeta != nil {
+					statuses = append(statuses, controls.CollectionMeta.ScanStatus)
+				}
 
 				results := evaluator.EvaluateRepo(controls, pol.Spec.Repository)
 				allResults = append(allResults, results...)
 			}
+			scanStatus = collector.WorstStatus(statuses...)
 		}
 
-		sarifReport, err := report.GenerateSARIF(allResults, pol)
+		sarifReport, err := report.GenerateSARIFWithStatus(allResults, pol, string(scanStatus))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error generating SARIF: %v\n", err)
 			os.Exit(2)
