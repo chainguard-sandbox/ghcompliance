@@ -1,9 +1,7 @@
-// Copyright 2025 Chainguard, Inc.
-// SPDX-License-Identifier: Apache-2.0
-
 package report
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chainguard-sandbox/ghcompliance/internal/policy"
@@ -77,6 +75,87 @@ func TestSARIFLevelConstraint(t *testing.T) {
 			if r.Level != tc.wantLvl {
 				t.Errorf("Level = %q, want %q (SARIF 2.1.0 §3.27.9: kind=%q implies level=none)",
 					r.Level, tc.wantLvl, tc.wantKind)
+			}
+		})
+	}
+}
+
+// TestSARIFFailingMessageUsesDescription guards the message lookup: a
+// failing result must surface the human-readable rule description, which is
+// keyed by the prefixed policy ID (repo.secret_scanning), not the bare
+// ControlID (secret_scanning) that never matched the map.
+func TestSARIFFailingMessageUsesDescription(t *testing.T) {
+	t.Parallel()
+
+	pol := &policy.CompliancePolicy{
+		APIVersion: policy.PolicyAPIVersion,
+		Kind:       policy.KindCompliancePolicy,
+		Spec: policy.PolicySpec{
+			Repository: &policy.RepoPolicy{
+				SecretScanning: &policy.BoolRule{Required: true, Severity: compliance.SeverityCritical},
+			},
+		},
+	}
+	results := []policy.EvaluationResult{
+		{
+			ControlID:           "secret_scanning",
+			AssociatedPolicyIDs: []string{"repo.secret_scanning"},
+			Severity:            compliance.SeverityCritical,
+			SeverityLevel:       compliance.SeverityCritical.String(),
+			Outcome:             compliance.OutcomeFail,
+			Expected:            true,
+			Actual:              false,
+			Location:            compliance.Location{Organization: "org", Repository: "repo"},
+			PolicySource:        "repo-policy",
+		},
+	}
+
+	log, err := GenerateSARIF(results, pol)
+	if err != nil {
+		t.Fatalf("GenerateSARIF: %v", err)
+	}
+	got := log.Runs[0].Results[0].Message.Text
+	want := defaultRuleDescriptions["repo.secret_scanning"]
+	if !strings.Contains(got, want) {
+		t.Errorf("message %q does not contain rule description %q (lookup fell back to generic text)", got, want)
+	}
+}
+
+// TestSARIFScanStatus verifies that collection completeness is surfaced in
+// the SARIF invocation (collector spec §4.2): non-complete scans set
+// executionSuccessful=false and record scan_status; complete scans do not.
+func TestSARIFScanStatus(t *testing.T) {
+	t.Parallel()
+	pol := &policy.CompliancePolicy{APIVersion: policy.PolicyAPIVersion, Kind: policy.KindCompliancePolicy}
+	tests := []struct {
+		status         string
+		wantSuccessful bool
+		wantProperty   string // "" means no Properties expected
+	}{
+		{"complete", true, ""},
+		{"", true, ""},
+		{"partial", false, "partial"},
+		{"failed", false, "failed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.status, func(t *testing.T) {
+			t.Parallel()
+			log, err := GenerateSARIFWithStatus(nil, pol, tc.status)
+			if err != nil {
+				t.Fatalf("GenerateSARIFWithStatus: %v", err)
+			}
+			inv := log.Runs[0].Invocations[0]
+			if inv.ExecutionSuccessful != tc.wantSuccessful {
+				t.Errorf("executionSuccessful = %v, want %v", inv.ExecutionSuccessful, tc.wantSuccessful)
+			}
+			if tc.wantProperty == "" {
+				if inv.Properties != nil {
+					t.Errorf("Properties = %+v, want nil for status %q", inv.Properties, tc.status)
+				}
+			} else {
+				if inv.Properties == nil || inv.Properties.ScanStatus != tc.wantProperty {
+					t.Errorf("Properties.ScanStatus = %+v, want %q", inv.Properties, tc.wantProperty)
+				}
 			}
 		})
 	}

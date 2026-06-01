@@ -1,0 +1,127 @@
+# EU Cyber Resilience Act (CRA) compliance policy.
+# Maps GitHub organization and repository security controls to CRA Annex I
+# requirements for products with digital elements. CRA applies to software
+# products placed on the EU market; these controls address the secure
+# development lifecycle obligations under Art. 13 and Annex I.
+#
+# Control IDs reference EU 2024/2847 (CRA). Annex I Part I covers essential
+# cybersecurity requirements; Annex I Part II covers vulnerability handling.
+apiVersion: ghcompliance/v1alpha1
+kind: CompliancePolicy
+metadata:
+  name: cra-compliance
+  organization: your-org
+
+spec:
+  organization:
+    # Annex I(2)(c) - Access control mechanisms
+    two_factor_required:
+      required: true
+      severity: high
+      message: "CRA Annex I(2)(c): Multi-factor authentication required to protect access to development systems"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(c)"]
+
+    # Annex I(2)(b) - Secure by default / Annex I(2)(c) - Access control
+    default_member_permission:
+      allowed_values: ["read", "none"]
+      severity: high
+      message: "CRA Annex I(2)(b): Default permissions should be minimal — secure by default configuration"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(b)", "ANNEX I(2)(c)"]
+
+    # Annex I(2)(c) - Access control mechanisms
+    security_manager_teams:
+      min_count: 1
+      severity: medium
+      message: "CRA Annex I(2)(c): Designate security oversight roles for access control governance"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(c)"]
+
+  repository:
+    # Annex I(2)(a) - No known exploitable vulnerabilities
+    # Note: ANNEX I(2)(k) covers product monitoring capabilities, not dev toolchain detection;
+    # secret scanning maps to I(2)(a) only.
+    secret_scanning:
+      required: true
+      severity: critical
+      message: "CRA Annex I(2)(a): Secret scanning detects credential exposure that constitutes a known exploitable vulnerability in the shipped product"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(a)"]
+
+    # Annex I(2)(a) - No known exploitable vulnerabilities
+    push_protection:
+      required: true
+      severity: critical
+      message: "CRA Annex I(2)(a): Push protection prevents introduction of credential vulnerabilities at commit time"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(a)"]
+
+    # Annex I Part II(2) - Vulnerability remediation
+    # Annex I(2)(a) - No known exploitable vulnerabilities
+    dependabot_alerts:
+      required: true
+      severity: high
+      message: "CRA Annex I Part II(2): Dependabot identifies and enables remediation of known vulnerable dependencies"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I Part II(2)", "ANNEX I(2)(a)"]
+
+    # Annex I(2)(c) - Access control mechanisms
+    has_codeowners:
+      required: true
+      severity: medium
+      message: "CRA Annex I(2)(c): CODEOWNERS enforces authorized review of changes to critical code paths"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(c)"]
+
+    # Annex I(2)(b) - Secure by default configuration
+    # Annex I(2)(c) - Access control mechanisms
+    default_workflow_permissions:
+      allowed_values: ["read"]
+      severity: high
+      message: "CRA Annex I(2)(b): Workflow tokens should default to read-only — least-privilege secure default"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(b)", "ANNEX I(2)(c)"]
+
+    # Annex I(2)(i) - Attack surface reduction
+    # Art.13(5) - Third-party component due diligence
+    sha_pinning_required:
+      required: true
+      severity: high
+      message: "CRA Art.13(5) + Annex I(2)(i): SHA pinning ensures third-party Actions cannot be substituted without detection"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(i)", "Art.13(5)"]
+
+    # Annex I(2)(c) - Access control mechanisms
+    # Annex I(2)(i) - Attack surface reduction
+    fork_pr_workflow_permissions:
+      require_approval_for_fork_pr_workflows:
+        required: true
+        severity: high
+        message: "CRA Annex I(2)(c): Require approval before running external contributor workflows"
+        compliance_frameworks:
+          EU-CRA: ["ANNEX I(2)(c)", "ANNEX I(2)(i)"]
+
+      send_write_tokens_to_workflows:
+        required: false
+        severity: critical
+        message: "CRA Annex I(2)(c): Fork PRs must not receive write tokens — access control boundary"
+        compliance_frameworks:
+          EU-CRA: ["ANNEX I(2)(c)"]
+
+      send_secrets_and_variables:
+        required: false
+        severity: critical
+        message: "CRA Annex I(2)(c) + Annex I(2)(i): Fork PRs must not receive secrets — attack surface reduction"
+        compliance_frameworks:
+          EU-CRA: ["ANNEX I(2)(c)", "ANNEX I(2)(i)"]
+
+    # Annex I(2)(b) - Secure by default configuration
+    # Art.13(1) - Manufacturers shall ensure products comply with Annex I when placing on market
+    # (SDL bridge: branch protection is a process control supporting Art. 13(1) compliance)
+    rulesets:
+      min_count: 1
+      severity: medium
+      message: "CRA Annex I(2)(b) + Art.13(1): Branch protection rulesets enforce secure-by-default change controls in the development process"
+      compliance_frameworks:
+        EU-CRA: ["ANNEX I(2)(b)", "Art.13(1)"]

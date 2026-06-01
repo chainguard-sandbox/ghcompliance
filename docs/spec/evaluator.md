@@ -85,28 +85,6 @@ declared org-policy fields) and `EvaluateRepo` (`TestProperty_Totality`,
 or `RepoPolicy` in `policy.go` without a matching evaluator branch
 fails one of these tests by name.
 
-2.6. **Schema denotes parsability, not admissibility.** The JSON
-Schema at `schemas/policy-v1alpha1.json` is *generated* from the Go
-struct definitions (`make schema`) and describes what `yaml.Unmarshal`
-accepts in strict mode: structural shape, required fields, the closed
-severity enum, the `apiVersion` const, and the kind enum. It does NOT
-enforce the further admissibility constraints `LoadPolicy` applies at
-runtime — regex compilation on exception patterns, and any cross-field
-validation in `ValidatePolicy`. A YAML that passes the JSON Schema may
-still be rejected by `LoadPolicy`. The reverse cannot happen: any YAML
-accepted by `LoadPolicy` also passes the schema.
-
-The two gauges are kept consistent by:
-- The schema is generated from the source-of-truth Go structs; it
-  cannot drift from them structurally.
-- `make check-schema` fails CI if the committed schema is stale.
-- `TestExamplePoliciesLoad` exercises every example YAML through
-  `LoadPolicy`, catching anything the schema misses.
-
-See also `internal/policy/policy.go` `LoadPolicy` docstring for the
-strict-decoder rationale and `tools/gen-schema/main.go` for the
-generator.
-
 2.7. **Severity domain is closed at policy-load.** Every rule severity
 field in a policy file must be one of `critical`, `high`, `medium`,
 `low`, or `info` (case-insensitive; `informational` is accepted as an

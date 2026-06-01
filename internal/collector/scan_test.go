@@ -117,7 +117,7 @@ func TestScanOrg(t *testing.T) {
 			baseURL, _ := url.Parse(server.URL + "/")
 			client.BaseURL = baseURL
 
-			result, err := ScanOrg(context.Background(), client, "test", logger)
+			result, err := ScanOrg(context.Background(), client, "test", logger, CollectorOptions{})
 
 			if tt.wantError && err == nil {
 				t.Error("Expected error, got nil")
@@ -233,7 +233,7 @@ func TestScanOrgErrors(t *testing.T) {
 			baseURL, _ := url.Parse(server.URL + "/")
 			client.BaseURL = baseURL
 
-			_, err := ScanOrg(context.Background(), client, "test", logger)
+			_, err := ScanOrg(context.Background(), client, "test", logger, CollectorOptions{})
 
 			if tt.wantError {
 				if err == nil {

@@ -5,7 +5,7 @@ apiVersion: ghcompliance/v1alpha1
 kind: CompliancePolicyOverride
 metadata:
   name: special-repo-overrides
-  repository: chainguard-dev/demo-public-repo
+  repository: your-org/your-repo
 
 spec:
   # Only include fields to override

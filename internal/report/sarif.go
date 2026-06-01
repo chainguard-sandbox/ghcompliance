@@ -1,3 +1,32 @@
+// The SARIF struct types in this file are adapted from
+// golang.org/x/vuln/internal/sarif, used under the following terms:
+//
+// Copyright 2009 The Go Authors.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+//   - Redistributions of source code must retain the above copyright notice,
+//     this list of conditions and the following disclaimer.
+//   - Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//   - Neither the name of Google LLC nor the names of its contributors may be
+//     used to endorse or promote products derived from this software without
+//     specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+
 // Package report provides SARIF v2.1.0 report generation.
 //
 // The SARIF types are adapted from golang.org/x/vuln/internal/sarif
@@ -22,6 +51,8 @@ const (
 )
 
 // defaultRuleDescriptions provides human-readable descriptions for each rule.
+//
+//nolint:gosec // G101 false positive: SARIF rule-ID→description map, contains no credentials
 var defaultRuleDescriptions = map[string]string{
 	// Organization rules
 	"org.two_factor_required":       "two-factor authentication must be enforced for all organization members",
@@ -60,8 +91,16 @@ type Run struct {
 
 // Invocation represents an invocation of the tool.
 type Invocation struct {
-	ExecutionSuccessful bool   `json:"executionSuccessful"`
-	EndTimeUTC          string `json:"endTimeUtc,omitempty"`
+	ExecutionSuccessful bool                  `json:"executionSuccessful"`
+	EndTimeUTC          string                `json:"endTimeUtc,omitempty"`
+	Properties          *InvocationProperties `json:"properties,omitempty"`
+}
+
+// InvocationProperties carries ghcompliance-specific invocation metadata.
+// It is emitted only when there is something noteworthy to record (e.g. an
+// incomplete scan).
+type InvocationProperties struct {
+	ScanStatus string `json:"scan_status,omitempty"`
 }
 
 // Tool captures information about the analysis tool.
@@ -163,11 +202,11 @@ func GenerateRepoSARIF(results []policy.EvaluationResult, pol *policy.Compliance
 // Location.Organization matches and whose Location.Repository is
 // empty.
 //
-// The intent: upload this report to `<org>/.github` so org-wide
-// findings (2FA enforcement, default member permission, security
-// manager teams, etc.) surface in the same Security tab where
-// per-repo findings already appear. See internal/app/delivery.go
-// UploadOrgSARIF.
+// The intent: emit org-scope findings (2FA enforcement, default member
+// permission, security manager teams, etc.) separately so they can be
+// uploaded to `<org>/.github` and surface in the same Security tab where
+// per-repo findings appear, e.g. via a github/codeql-action/upload-sarif
+// step targeting that repo.
 func GenerateOrgSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy, org string) (*Log, error) {
 	orgResults := make([]policy.EvaluationResult, 0)
 	for _, result := range results {
@@ -178,8 +217,19 @@ func GenerateOrgSARIF(results []policy.EvaluationResult, pol *policy.ComplianceP
 	return GenerateSARIF(orgResults, pol)
 }
 
-// GenerateSARIF converts evaluation results and policy into SARIF v2.1.0 format.
+// GenerateSARIF converts evaluation results and policy into SARIF v2.1.0
+// format, assuming a complete scan. Use GenerateSARIFWithStatus to record a
+// partial or failed collection.
 func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy) (*Log, error) {
+	return GenerateSARIFWithStatus(results, pol, "complete")
+}
+
+// GenerateSARIFWithStatus is like GenerateSARIF but records collection
+// completeness (collector spec §4.2). A scanStatus other than "complete"
+// (or empty) sets the invocation's executionSuccessful to false and records
+// scan_status as an invocation property, so downstream tools can flag that
+// the report does not reflect a fully observed scan.
+func GenerateSARIFWithStatus(results []policy.EvaluationResult, pol *policy.CompliancePolicy, scanStatus string) (*Log, error) {
 	rules, ruleIndex := buildRulesFromPolicy(pol)
 
 	sarifResults := make([]Result, 0)
@@ -204,10 +254,18 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 			messageText = fmt.Sprintf("Control '%s': could not evaluate — insufficient permissions or feature not available. Manual review required.", result.ControlID)
 			kind = "review"
 		case compliance.OutcomeSkipped:
-			messageText = fmt.Sprintf("Control '%s': skipped (repository matched an exception pattern).", result.ControlID)
+			messageText = fmt.Sprintf("Control '%s': skipped (matched an exception pattern).", result.ControlID)
 			kind = "notApplicable"
 		default:
-			messageText = fmt.Sprintf("Control '%s' failed: expected %v, got %v", result.ControlID, result.Expected, result.Actual)
+			// Use the human-readable rule description as the primary message;
+			// append observed vs expected values as diagnostic detail.
+			// Keyed by the prefixed policy ID (e.g. "org.two_factor_required"),
+			// not the bare ControlID, which would never match the map.
+			if desc, ok := defaultRuleDescriptions[policyID]; ok {
+				messageText = fmt.Sprintf("%s (expected %v, found %v)", desc, result.Expected, result.Actual)
+			} else {
+				messageText = fmt.Sprintf("Control '%s' failed: expected %v, found %v", result.ControlID, result.Expected, result.Actual)
+			}
 		}
 
 		// Per SARIF 2.1.0 §3.27.9: when kind is "notApplicable" OR
@@ -248,6 +306,15 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 		sarifResults = append(sarifResults, sarifResult)
 	}
 
+	complete := scanStatus == "" || scanStatus == "complete"
+	invocation := Invocation{
+		ExecutionSuccessful: complete,
+		EndTimeUTC:          time.Now().UTC().Format(time.RFC3339),
+	}
+	if !complete {
+		invocation.Properties = &InvocationProperties{ScanStatus: scanStatus}
+	}
+
 	return &Log{
 		Version: "2.1.0",
 		Schema:  SchemaURL,
@@ -261,13 +328,8 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 						Rules:          rules,
 					},
 				},
-				Invocations: []Invocation{
-					{
-						ExecutionSuccessful: true,
-						EndTimeUTC:          time.Now().UTC().Format(time.RFC3339),
-					},
-				},
-				Results: sarifResults,
+				Invocations: []Invocation{invocation},
+				Results:     sarifResults,
 			},
 		},
 	}, nil

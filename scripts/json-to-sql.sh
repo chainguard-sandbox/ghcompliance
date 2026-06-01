@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Convert ghcompliance inventory JSON to SQL for semantic-policies rmf-github-controls.sql
-# Usage: ./scripts/json-to-sql.sh data/chainguard-images.json > output.sql
+# Convert a ghcompliance inventory JSON file to SQL INSERT statements.
+# Usage: ./scripts/json-to-sql.sh path/to/inventory.json > output.sql
 set -euo pipefail
 
 INPUT="$1"
@@ -32,6 +32,17 @@ jq -r --arg org "$ORG" --arg ts "$SCANNED_AT" '
 .repositories | to_entries[] |
 .value as $repo |
 .key as $name |
+
+# Escape single quotes for SQL string literals: one single quote becomes
+# two. Defense-in-depth — GitHub org/repo names cannot contain quotes
+# today, so this just keeps the generated SQL well-formed regardless of
+# input. The quote char is built via implode so this script (a single-
+# quoted shell argument) embeds no literal quote.
+([39] | implode) as $q |
+($q + $q) as $qq |
+($name | gsub($q; $qq)) as $name |
+($org  | gsub($q; $qq)) as $org |
+($ts   | gsub($q; $qq)) as $ts |
 
 # Asset registration
 "INSERT OR IGNORE INTO assets (id, asset_type_id, name, url)\nVALUES\n    (\u0027asset:repo:\($org)/\($name)\u0027, \u0027repository\u0027, \u0027\($name)\u0027,\n     \u0027https://github.com/\($org)/\($name)\u0027);\n",

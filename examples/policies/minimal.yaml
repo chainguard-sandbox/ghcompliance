@@ -1,0 +1,35 @@
+# Minimal compliance policy - basic security requirements
+apiVersion: ghcompliance/v1alpha1
+kind: CompliancePolicy
+metadata:
+  name: minimal-security
+  organization: your-org
+
+spec:
+  # Organization-level controls
+  organization:
+    # Require 2FA for all members
+    two_factor_required:
+      required: true
+      severity: high
+      message: "Two-factor authentication protects against account compromise"
+
+  # Repository-level controls
+  repository:
+    # Secret scanning must be enabled
+    secret_scanning:
+      required: true
+      severity: high
+      message: "Secret scanning detects exposed credentials in code"
+
+    # Push protection prevents secrets from being committed
+    push_protection:
+      required: true
+      severity: high
+      message: "Push protection blocks secrets at commit time"
+
+    # Dependabot alerts for vulnerable dependencies
+    dependabot_alerts:
+      required: true
+      severity: medium
+      message: "Dependabot alerts identify vulnerable dependencies"

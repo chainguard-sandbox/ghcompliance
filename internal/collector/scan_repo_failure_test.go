@@ -75,7 +75,7 @@ func TestScanOrg_FailedRepoStillInMap(t *testing.T) {
 	client := ghclient.NewClient("test-token", logger)
 	client.BaseURL, _ = url.Parse(server.URL + "/")
 
-	scan, err := ScanOrg(context.Background(), client, "test", logger)
+	scan, err := ScanOrg(context.Background(), client, "test", logger, CollectorOptions{})
 	if err != nil {
 		t.Fatalf("ScanOrg returned unexpected error: %v", err)
 	}

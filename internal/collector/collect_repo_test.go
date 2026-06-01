@@ -142,7 +142,7 @@ func TestCollectRepo(t *testing.T) {
 
 			logger := clog.DefaultLogger()
 
-			result, err := CollectRepo(context.Background(), client, "test", "test", logger)
+			result, err := CollectRepo(context.Background(), client, "test", "test", logger, CollectorOptions{})
 
 			if tt.wantError && err == nil {
 				t.Error("Expected error, got nil")
@@ -171,5 +171,98 @@ func TestCollectRepo(t *testing.T) {
 				t.Errorf("DurationMS = %d, want >= 0", result.CollectionMeta.DurationMS)
 			}
 		})
+	}
+}
+
+// TestCollectRepo_APICallCount pins the exact number of HTTP round-trips made
+// by CollectRepo for the baseline scenario: public repo, full admin access,
+// zero rulesets, single page on every list endpoint, sensitive=false.
+//
+// If this count changes after a code change, update the comment on
+// MaxAPICallsPerRepo in pkg/github/ratelimit.go accordingly.
+func TestCollectRepo_APICallCount(t *testing.T) {
+	repoData := &github.Repository{
+		Name:          github.Ptr("test-repo"),
+		Private:       github.Ptr(false),
+		Visibility:    github.Ptr("public"),
+		DefaultBranch: github.Ptr("main"),
+		Permissions:   map[string]bool{"admin": true, "push": true, "pull": true},
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/test/test":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(repoData)
+		case "/repos/test/test/private-vulnerability-reporting":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"enabled": false})
+		case "/orgs/test/repos/test/code-security-configuration":
+			w.WriteHeader(404)
+		case "/repos/test/test/rulesets":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.RepositoryRuleset{})
+		case "/repos/test/test/branches/main/protection":
+			w.WriteHeader(404)
+		case "/repos/test/test/contents/.github/CODEOWNERS",
+			"/repos/test/test/contents/docs/CODEOWNERS",
+			"/repos/test/test/contents/CODEOWNERS":
+			w.WriteHeader(404)
+		case "/repos/test/test/environments":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(&github.EnvResponse{Environments: []*github.Environment{}})
+		case "/repos/test/test/actions/permissions/workflow":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(&github.DefaultWorkflowPermissionOrganization{
+				DefaultWorkflowPermissions: github.Ptr("read"),
+			})
+		case "/repos/test/test/actions/permissions":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(&github.ActionsPermissionsRepository{
+				Enabled: github.Ptr(true),
+			})
+		case "/repos/test/test/actions/permissions/workflow/fork-pull-requests":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode(&github.WorkflowsPermissions{})
+		case "/repos/test/test/keys":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.Key{})
+		case "/repos/test/test/collaborators":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.User{})
+		case "/repos/test/test/teams":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.Team{})
+		case "/repos/test/test/secret-scanning/alerts":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.SecretScanningAlert{}) //nolint:gosec // G117: test mock, not a real secret
+		case "/repos/test/test/dependabot/alerts":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.DependabotAlert{})
+		case "/repos/test/test/code-scanning/alerts":
+			w.WriteHeader(200)
+			_ = json.NewEncoder(w).Encode([]*github.Alert{})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+
+	client := github.NewClient(nil)
+	client.BaseURL, _ = url.Parse(server.URL + "/")
+
+	result, err := CollectRepo(context.Background(), client, "test", "test", clog.DefaultLogger(), CollectorOptions{})
+	if err != nil {
+		t.Fatalf("CollectRepo returned unexpected error: %v", err)
+	}
+
+	got := result.CollectionMeta.APICallsCount
+	t.Logf("CollectRepo made %d API calls (baseline: public, admin, 0 rulesets, no pagination, sensitive=false)", got)
+
+	// Pinned baseline. If it changes, update the comment on
+	// MaxAPICallsPerRepo in pkg/github/ratelimit.go.
+	const wantCalls = 19
+	if got != wantCalls {
+		t.Errorf("APICallsCount = %d, want %d", got, wantCalls)
 	}
 }

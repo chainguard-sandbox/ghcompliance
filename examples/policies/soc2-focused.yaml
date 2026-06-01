@@ -1,0 +1,172 @@
+# SOC 2 Type II compliance policy.
+# compliance_frameworks tags appear as properties on SARIF findings,
+# allowing GRC platforms to cross-reference findings against control matrices.
+#
+# TSC criterion mapping rationale (2017 TSC with 2022 points of focus):
+#   CC6.2 - Prior to Issuing System Credentials (authentication, access lifecycle)
+#   CC6.3 - Role-Based Access Controls (least privilege, segregation of duties)
+#   CC6.7 - Information Transmission and Movement (cross-boundary data protection)
+#   CC7.1 - System Monitoring (detection tools for anomalies and vulnerabilities)
+#   CC7.2 - Security Incident Detection (evaluating events as potential incidents)
+#   CC8.1 - Change Management (authorize, approve, implement changes)
+apiVersion: ghcompliance/v1alpha1
+kind: CompliancePolicy
+metadata:
+  name: soc2-compliance
+  organization: your-org
+
+spec:
+  organization:
+    # CC6.2 - Prior to Issuing System Credentials
+    # MFA enforces credential integrity — a CC6.2 authentication control.
+    two_factor_required:
+      required: true
+      severity: high
+      message: "SOC 2 CC6.2: Multi-factor authentication required for all organization members"
+      compliance_frameworks:
+        SOC2: ["CC6.2"]
+
+    # CC6.3 - Role-Based Access Controls
+    # Default permissions scope what authorized members can do — a least-privilege,
+    # role-based access control, not a credential-issuance lifecycle control.
+    default_member_permission:
+      allowed_values: ["read"]
+      severity: high
+      message: "SOC 2 CC6.3: Default member permissions must enforce least privilege"
+      compliance_frameworks:
+        SOC2: ["CC6.3"]
+
+    # CC6.3 - Separation of Duties / Role-Based Access
+    # Security manager team designation is an internal segregation-of-duties control.
+    security_manager_teams:
+      min_count: 1
+      severity: high
+      message: "SOC 2 CC6.3: Designate security managers to enforce separation of duties"
+      compliance_frameworks:
+        SOC2: ["CC6.3"]
+
+  repository:
+    # CC7.2 - Security Incident Detection
+    # Secret scanning detects credential exposure as a security event for incident response.
+    secret_scanning:
+      required: true
+      severity: critical
+      message: "SOC 2 CC7.2: Secret scanning detects exposed credentials as security events"
+      compliance_frameworks:
+        SOC2: ["CC7.2"]
+
+    # CC8.1 - Change Management (primary) + CC7.2 - Incident Detection (secondary)
+    # Push protection is a preventive change gate that blocks secrets at commit time.
+    push_protection:
+      required: true
+      severity: critical
+      message: "SOC 2 CC8.1: Push protection enforces change control by blocking secrets at commit time"
+      compliance_frameworks:
+        SOC2: ["CC8.1", "CC7.2"]
+
+    # CC7.1 - System Monitoring
+    # Dependabot provides continuous vulnerability monitoring output.
+    dependabot_alerts:
+      required: true
+      severity: high
+      message: "SOC 2 CC7.1: Dependabot alerts provide continuous vulnerability monitoring"
+      compliance_frameworks:
+        SOC2: ["CC7.1"]
+
+    # CC6.3 - Role-Based Access Controls (primary)
+    # CC8.1 - Change Management (co-primary)
+    # CODEOWNERS is load-bearing for both access scoping and the change approval workflow.
+    # Note: file presence alone is advisory; pair with branch_protection.require_code_owner_reviews
+    # to ensure enforcement — a CODEOWNERS file without that flag can be bypassed.
+    has_codeowners:
+      required: true
+      severity: medium
+      message: "SOC 2 CC6.3 + CC8.1: CODEOWNERS designates authorized reviewers and enforces the change approval workflow"
+      compliance_frameworks:
+        SOC2: ["CC6.3", "CC8.1"]
+
+    # CC6.3 - Role-Based Access Controls
+    # CC8.1 - Change Management
+    # Enforce that CODEOWNERS file is actually required for reviews — without this,
+    # has_codeowners above is advisory only and does not satisfy CC8.1.
+    branch_protection:
+      require_code_owner_reviews:
+        required: true
+        severity: medium
+        message: "SOC 2 CC8.1 + CC6.3: CODEOWNERS review must be enforced by branch protection, not advisory"
+        compliance_frameworks:
+          SOC2: ["CC8.1", "CC6.3"]
+
+    # CC6.3 - Role-Based Access Controls
+    # Workflow token scoping restricts what CI processes can do based on their role context.
+    default_workflow_permissions:
+      allowed_values: ["read"]
+      severity: high
+      message: "SOC 2 CC6.3: Workflow tokens must be scoped to least-privilege read-only by default"
+      compliance_frameworks:
+        SOC2: ["CC6.3"]
+
+    # CC8.1 - Change Management
+    # SHA pinning ensures only approved, immutable action versions execute in the change pipeline.
+    sha_pinning_required:
+      required: true
+      severity: high
+      message: "SOC 2 CC8.1: SHA-pinned Actions ensure only approved versions execute in the change pipeline"
+      compliance_frameworks:
+        SOC2: ["CC8.1"]
+
+    fork_pr_workflow_permissions:
+      # CC8.1 - Change Management
+      # Approval gates for external contributor workflows are a change management control.
+      require_approval_for_fork_pr_workflows:
+        required: true
+        severity: critical
+        message: "SOC 2 CC8.1: External contributor workflows require approval before execution"
+        compliance_frameworks:
+          SOC2: ["CC8.1"]
+
+      # CC6.3 - Role-Based Access Controls
+      # Preventing write-token issuance to fork PRs scopes permissions by trust context.
+      send_write_tokens_to_workflows:
+        required: false
+        severity: critical
+        message: "SOC 2 CC6.3: Fork PRs must not receive write tokens — least-privilege by trust context"
+        compliance_frameworks:
+          SOC2: ["CC6.3"]
+
+      # CC6.7 - Information Transmission and Movement (primary)
+      # CC6.3 - Role-Based Access Controls (secondary)
+      # Preventing secret exposure across a trust boundary is an information transmission control;
+      # the underlying decision is also an access-scoping control by trust context.
+      send_secrets_and_variables:
+        required: false
+        severity: critical
+        message: "SOC 2 CC6.7 + CC6.3: Secrets must not cross the trust boundary into fork PR workflows"
+        compliance_frameworks:
+          SOC2: ["CC6.7", "CC6.3"]
+
+    # CC7.1 - System Monitoring
+    # CC7.2 - Security Incident Detection
+    # Enablement alone (dependabot_alerts above) proves the tool is active.
+    # Alert thresholds prove monitoring drives remediation — the stronger CC7.1 evidence.
+    # Note: alert threshold rules do not carry compliance_frameworks tags in v1alpha1;
+    # the CC7.1 citation is anchored to the dependabot_alerts enablement rule above.
+    alerts:
+      dependabot:
+        max_open_critical: 0
+        severity: high
+        message: "SOC 2 CC7.1: No open critical Dependabot vulnerabilities — monitoring must drive remediation"
+      secret_scanning:
+        max_open: 0
+        severity: critical
+        message: "SOC 2 CC7.2: No open secret scanning alerts — detected secrets must be remediated"
+
+    # CC8.1 - Change Management
+    # Branch protection rulesets enforce the authorize/approve/implement change lifecycle.
+    # Note: only active-enforcement rulesets count — disabled/evaluate-mode do not block changes.
+    rulesets:
+      min_count: 1
+      severity: high
+      message: "SOC 2 CC8.1: Branch protection rulesets enforce the change authorization lifecycle"
+      compliance_frameworks:
+        SOC2: ["CC8.1"]

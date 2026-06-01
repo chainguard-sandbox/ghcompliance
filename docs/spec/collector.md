@@ -2,8 +2,9 @@
 
 The collector (`internal/collector`) reads GitHub state via the API and
 produces a snapshot — an `OrgScan` containing an `OrgControls` and a map
-of `RepoControls`. The collector performs I/O, retries, and concurrent
-execution; few of its properties are pure-functional. This document
+of `RepoControls`. The collector performs I/O and concurrent execution
+(it does not retry — see §6); few of its properties are pure-functional.
+This document
 states what consumers may rely on and what they may not.
 
 The collector is the source of truth for the *observation* half of the
@@ -147,11 +148,16 @@ collector that silently substitutes zero values for missing observations
 breaks the evaluator's `OutcomeUnknown` semantics in a way the evaluator
 cannot detect.
 
-4.2. **SARIF generator (`internal/report`)** does not currently read
-`ScanStatus` or `CompletenessRatio`. With §2.5 in place, the generator
-should surface non-`complete` scans as a distinct SARIF artifact
-property so downstream tools can flag "this report is incomplete." When
-§3.1 (CompletenessRatio) lands, the numeric ratio becomes available too.
+4.2. **SARIF generator (`internal/report`)** surfaces scan completeness.
+The `scan` command computes the worst `ScanStatus` across the org and all
+repositories (`collector.WorstStatus` / `OrgScanStatus`, ordered
+`failed > partial > complete`) and passes it to
+`report.GenerateSARIFWithStatus`. A non-`complete` status sets the SARIF
+invocation's `executionSuccessful` to `false` and records `scan_status`
+as an invocation property, so downstream tools can flag "this report is
+incomplete." A `complete` scan emits `executionSuccessful: true` with no
+extra property. When §3.1 (CompletenessRatio) lands, the numeric ratio
+becomes available to surface too.
 
 4.3. **Operator-facing summaries (`cmd/ghcompliance*`)** must not treat
 absence-from-`Repositories`-map as a signal until §3.4 is implemented.

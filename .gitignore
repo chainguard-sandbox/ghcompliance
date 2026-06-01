@@ -39,3 +39,22 @@ Thumbs.db
 tmp/
 temp/
 .claude/
+
+# Built binaries (project names)
+/ghcompliance
+/ghcompliance-app
+
+# Scan output artifacts — must NEVER be committed. Real org data may
+# contain sensitive information about private repositories.
+inventory.json
+report.sarif
+ghc-stderr.log
+*.sarif
+data/
+
+# Scratch files commonly created during dev
+foo.json
+*.tmp.json
+
+# StepSecurity / one-off tracking notes (operator-local)
+stepsecurity-*.md
