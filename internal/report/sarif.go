@@ -202,11 +202,11 @@ func GenerateRepoSARIF(results []policy.EvaluationResult, pol *policy.Compliance
 // Location.Organization matches and whose Location.Repository is
 // empty.
 //
-// The intent: upload this report to `<org>/.github` so org-wide
-// findings (2FA enforcement, default member permission, security
-// manager teams, etc.) surface in the same Security tab where
-// per-repo findings already appear. See internal/app/delivery.go
-// UploadOrgSARIF.
+// The intent: emit org-scope findings (2FA enforcement, default member
+// permission, security manager teams, etc.) separately so they can be
+// uploaded to `<org>/.github` and surface in the same Security tab where
+// per-repo findings appear, e.g. via a github/codeql-action/upload-sarif
+// step targeting that repo.
 func GenerateOrgSARIF(results []policy.EvaluationResult, pol *policy.CompliancePolicy, org string) (*Log, error) {
 	orgResults := make([]policy.EvaluationResult, 0)
 	for _, result := range results {

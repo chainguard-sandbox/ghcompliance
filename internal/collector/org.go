@@ -178,7 +178,10 @@ func CollectOrg(ctx context.Context, client *github.Client, org string, logger *
 	// Finalize metadata
 	controls.CollectionMeta.DurationMS = time.Since(startTime).Milliseconds()
 	finalizeScanStatus(controls.CollectionMeta, false)
-	// TODO: Track fields_collected, fields_attempted, api_calls_made (I2)
+	// Org-level API-call counting is not wired (CollectOrg does not use the
+	// counting client); CollectionMeta.APICallsCount stays 0 here. The
+	// fields_collected/fields_attempted metrics were removed under I2 — see
+	// the CollectionMetadata docstring in types.go.
 
 	return controls, nil
 }

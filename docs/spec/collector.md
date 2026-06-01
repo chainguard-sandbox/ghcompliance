@@ -2,8 +2,9 @@
 
 The collector (`internal/collector`) reads GitHub state via the API and
 produces a snapshot — an `OrgScan` containing an `OrgControls` and a map
-of `RepoControls`. The collector performs I/O, retries, and concurrent
-execution; few of its properties are pure-functional. This document
+of `RepoControls`. The collector performs I/O and concurrent execution
+(it does not retry — see §6); few of its properties are pure-functional.
+This document
 states what consumers may rely on and what they may not.
 
 The collector is the source of truth for the *observation* half of the
