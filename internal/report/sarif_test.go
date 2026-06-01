@@ -4,6 +4,7 @@
 package report
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chainguard-sandbox/ghcompliance/internal/policy"
@@ -79,6 +80,47 @@ func TestSARIFLevelConstraint(t *testing.T) {
 					r.Level, tc.wantLvl, tc.wantKind)
 			}
 		})
+	}
+}
+
+// TestSARIFFailingMessageUsesDescription guards the message lookup: a
+// failing result must surface the human-readable rule description, which is
+// keyed by the prefixed policy ID (repo.secret_scanning), not the bare
+// ControlID (secret_scanning) that never matched the map.
+func TestSARIFFailingMessageUsesDescription(t *testing.T) {
+	t.Parallel()
+
+	pol := &policy.CompliancePolicy{
+		APIVersion: policy.PolicyAPIVersion,
+		Kind:       policy.KindCompliancePolicy,
+		Spec: policy.PolicySpec{
+			Repository: &policy.RepoPolicy{
+				SecretScanning: &policy.BoolRule{Required: true, Severity: compliance.SeverityCritical},
+			},
+		},
+	}
+	results := []policy.EvaluationResult{
+		{
+			ControlID:           "secret_scanning",
+			AssociatedPolicyIDs: []string{"repo.secret_scanning"},
+			Severity:            compliance.SeverityCritical,
+			SeverityLevel:       compliance.SeverityCritical.String(),
+			Outcome:             compliance.OutcomeFail,
+			Expected:            true,
+			Actual:              false,
+			Location:            compliance.Location{Organization: "org", Repository: "repo"},
+			PolicySource:        "repo-policy",
+		},
+	}
+
+	log, err := GenerateSARIF(results, pol)
+	if err != nil {
+		t.Fatalf("GenerateSARIF: %v", err)
+	}
+	got := log.Runs[0].Results[0].Message.Text
+	want := defaultRuleDescriptions["repo.secret_scanning"]
+	if !strings.Contains(got, want) {
+		t.Errorf("message %q does not contain rule description %q (lookup fell back to generic text)", got, want)
 	}
 }
 

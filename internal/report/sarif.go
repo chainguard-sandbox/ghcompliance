@@ -240,7 +240,9 @@ func GenerateSARIF(results []policy.EvaluationResult, pol *policy.CompliancePoli
 		default:
 			// Use the human-readable rule description as the primary message;
 			// append observed vs expected values as diagnostic detail.
-			if desc, ok := defaultRuleDescriptions[result.ControlID]; ok {
+			// Keyed by the prefixed policy ID (e.g. "org.two_factor_required"),
+			// not the bare ControlID, which would never match the map.
+			if desc, ok := defaultRuleDescriptions[policyID]; ok {
 				messageText = fmt.Sprintf("%s (expected %v, found %v)", desc, result.Expected, result.Actual)
 			} else {
 				messageText = fmt.Sprintf("Control '%s' failed: expected %v, found %v", result.ControlID, result.Expected, result.Actual)
