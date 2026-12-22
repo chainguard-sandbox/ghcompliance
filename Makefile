@@ -64,7 +64,7 @@ test-verbose:  ## Run tests with verbose output
 .PHONY: fmt
 fmt:  ## Format code
 	gofmt -w $$(find . -name '*.go' -not -path "./vendor/*")
-	goimports -w -local $(MODULE) $$(find . -name '*.go' -not -path "./vendor/*")
+	go tool goimports -w -local $(MODULE) $$(find . -name '*.go' -not -path "./vendor/*")
 
 .PHONY: checkfmt
 checkfmt:  ## Check code formatting
@@ -82,11 +82,11 @@ vet:  ## Run go vet
 
 .PHONY: vulncheck
 vulncheck:  ## Check for vulnerabilities
-	govulncheck ./...
+	go tool govulncheck ./...
 
 .PHONY: nilaway
 nilaway:  ## Check for nil pointer issues
-	nilaway ./...
+	go tool nilaway ./...
 
 .PHONY: trivy
 trivy:  ## Scan with trivy
@@ -136,20 +136,8 @@ scan:  ## Run compliance scan (requires GH_TOKEN, ORG)
 setup-golangci-lint:  ## Install golangci-lint
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
 
-.PHONY: setup-goimports
-setup-goimports:  ## Install goimports
-	go install golang.org/x/tools/cmd/goimports@latest
-
-.PHONY: setup-nilaway
-setup-nilaway:  ## Install nilaway
-	go install go.uber.org/nilaway/cmd/nilaway@latest
-
-.PHONY: setup-govulncheck
-setup-govulncheck:  ## Install govulncheck
-	go install golang.org/x/vuln/cmd/govulncheck@latest
-
 .PHONY: setup
-setup: setup-golangci-lint setup-goimports setup-nilaway setup-govulncheck  ## Install all dev tools
+setup: setup-golangci-lint  ## Install dev tools (goimports, nilaway and govulncheck run from go.mod's tool block)
 
 .PHONY: dev
 dev: setup download  ## Complete dev setup
