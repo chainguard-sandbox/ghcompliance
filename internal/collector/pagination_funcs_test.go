@@ -36,9 +36,9 @@ func TestTryCountRepoDeployKeys(t *testing.T) {
 			responses: []deployKeysResponse{
 				{
 					Keys: []*github.Key{
-						{ID: github.Ptr(int64(1))},
-						{ID: github.Ptr(int64(2))},
-						{ID: github.Ptr(int64(3))},
+						{ID: new(int64(1))},
+						{ID: new(int64(2))},
+						{ID: new(int64(3))},
 					},
 					StatusCode: 200,
 				},
@@ -52,23 +52,23 @@ func TestTryCountRepoDeployKeys(t *testing.T) {
 			responses: []deployKeysResponse{
 				{
 					Keys: []*github.Key{
-						{ID: github.Ptr(int64(1))},
-						{ID: github.Ptr(int64(2))},
+						{ID: new(int64(1))},
+						{ID: new(int64(2))},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Keys: []*github.Key{
-						{ID: github.Ptr(int64(3))},
-						{ID: github.Ptr(int64(4))},
+						{ID: new(int64(3))},
+						{ID: new(int64(4))},
 					},
 					StatusCode: 200,
 					NextPage:   3,
 				},
 				{
 					Keys: []*github.Key{
-						{ID: github.Ptr(int64(5))},
+						{ID: new(int64(5))},
 					},
 					StatusCode: 200,
 				},
@@ -91,7 +91,7 @@ func TestTryCountRepoDeployKeys(t *testing.T) {
 			responses: []deployKeysResponse{
 				{
 					Keys: []*github.Key{
-						{ID: github.Ptr(int64(1))},
+						{ID: new(int64(1))},
 					},
 					StatusCode: 200,
 					NextPage:   2,
@@ -174,8 +174,8 @@ func TestTryCountRepoOutsideCollaborators(t *testing.T) {
 			responses: []collaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
-						{Login: github.Ptr("user2")},
+						{Login: new("user1")},
+						{Login: new("user2")},
 					},
 					StatusCode: 200,
 				},
@@ -189,14 +189,14 @@ func TestTryCountRepoOutsideCollaborators(t *testing.T) {
 			responses: []collaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
+						{Login: new("user1")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user2")},
+						{Login: new("user2")},
 					},
 					StatusCode: 200,
 				},
@@ -290,9 +290,9 @@ func TestTryCountRepoSecretScanningAlerts(t *testing.T) {
 			responses: []secretScanningAlertsResponse{
 				{
 					Alerts: []*github.SecretScanningAlert{
-						{Number: github.Ptr(1)},
-						{Number: github.Ptr(2)},
-						{Number: github.Ptr(3)},
+						{Number: new(1)},
+						{Number: new(2)},
+						{Number: new(3)},
 					},
 					StatusCode: 200,
 				},
@@ -306,15 +306,15 @@ func TestTryCountRepoSecretScanningAlerts(t *testing.T) {
 			responses: []secretScanningAlertsResponse{
 				{
 					Alerts: []*github.SecretScanningAlert{
-						{Number: github.Ptr(1)},
-						{Number: github.Ptr(2)},
+						{Number: new(1)},
+						{Number: new(2)},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Alerts: []*github.SecretScanningAlert{
-						{Number: github.Ptr(3)},
+						{Number: new(3)},
 					},
 					StatusCode: 200,
 				},
@@ -412,8 +412,8 @@ func TestTryListRepoOutsideCollaborators(t *testing.T) {
 			responses: []collaboratorsDetailResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1"), RoleName: github.Ptr("admin")},
-						{Login: github.Ptr("user2"), RoleName: github.Ptr("write")},
+						{Login: new("user1"), RoleName: new("admin")},
+						{Login: new("user2"), RoleName: new("write")},
 					},
 					StatusCode: 200,
 				},
@@ -427,14 +427,14 @@ func TestTryListRepoOutsideCollaborators(t *testing.T) {
 			responses: []collaboratorsDetailResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1"), RoleName: github.Ptr("read")},
+						{Login: new("user1"), RoleName: new("read")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user2"), RoleName: github.Ptr("write")},
+						{Login: new("user2"), RoleName: new("write")},
 					},
 					StatusCode: 200,
 				},
@@ -538,10 +538,10 @@ func TestTryListRepoPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.RepositoryInvitation{
 						{
-							Permissions: github.Ptr("write"),
+							Permissions: new("write"),
 							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-01T00:00:00Z")},
-							Invitee:     &github.User{Login: github.Ptr("invitee1"), Email: github.Ptr("invitee1@example.com")},
-							Inviter:     &github.User{Login: github.Ptr("inviter1")},
+							Invitee:     &github.User{Login: new("invitee1"), Email: new("invitee1@example.com")},
+							Inviter:     &github.User{Login: new("inviter1")},
 						},
 					},
 					StatusCode: 200,
@@ -557,9 +557,9 @@ func TestTryListRepoPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.RepositoryInvitation{
 						{
-							Permissions: github.Ptr("read"),
+							Permissions: new("read"),
 							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-01T00:00:00Z")},
-							Invitee:     &github.User{Login: github.Ptr("user1")},
+							Invitee:     &github.User{Login: new("user1")},
 							// No inviter
 						},
 					},
@@ -569,10 +569,10 @@ func TestTryListRepoPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.RepositoryInvitation{
 						{
-							Permissions: github.Ptr("admin"),
+							Permissions: new("admin"),
 							CreatedAt:   &github.Timestamp{Time: mustParseTime("2024-01-02T00:00:00Z")},
 							// No invitee
-							Inviter: &github.User{Login: github.Ptr("inviter2")},
+							Inviter: &github.User{Login: new("inviter2")},
 						},
 					},
 					StatusCode: 200,
@@ -662,9 +662,9 @@ func TestTryCountRepoDirectCollaborators(t *testing.T) {
 			responses: []collaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
-						{Login: github.Ptr("user2")},
-						{Login: github.Ptr("user3")},
+						{Login: new("user1")},
+						{Login: new("user2")},
+						{Login: new("user3")},
 					},
 					StatusCode: 200,
 				},
@@ -678,14 +678,14 @@ func TestTryCountRepoDirectCollaborators(t *testing.T) {
 			responses: []collaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
+						{Login: new("user1")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user2")},
+						{Login: new("user2")},
 					},
 					StatusCode: 200,
 				},
@@ -815,8 +815,8 @@ func TestTryListRepoTeamPermissions(t *testing.T) {
 			responses: []teamsResponse{
 				{
 					Teams: []*github.Team{
-						{Name: github.Ptr("Engineering"), Permission: github.Ptr("admin")},
-						{Name: github.Ptr("Security"), Permission: github.Ptr("write")},
+						{Name: new("Engineering"), Permission: new("admin")},
+						{Name: new("Security"), Permission: new("write")},
 					},
 					StatusCode: 200,
 				},
@@ -830,14 +830,14 @@ func TestTryListRepoTeamPermissions(t *testing.T) {
 			responses: []teamsResponse{
 				{
 					Teams: []*github.Team{
-						{Name: github.Ptr("Team1"), Permission: github.Ptr("read")},
+						{Name: new("Team1"), Permission: new("read")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Teams: []*github.Team{
-						{Name: github.Ptr("Team2"), Permission: github.Ptr("write")},
+						{Name: new("Team2"), Permission: new("write")},
 					},
 					StatusCode: 200,
 				},
@@ -928,14 +928,14 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name:      github.Ptr("production"),
-								WaitTimer: github.Ptr(30),
+								Name:      new("production"),
+								WaitTimer: new(30),
 								ProtectionRules: []*github.ProtectionRule{
 									{
-										Type: github.Ptr("required_reviewers"),
+										Type: new("required_reviewers"),
 										Reviewers: []*github.RequiredReviewer{
-											{Type: github.Ptr("User")},
-											{Type: github.Ptr("User")},
+											{Type: new("User")},
+											{Type: new("User")},
 										},
 									},
 								},
@@ -956,12 +956,12 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name: github.Ptr("staging"),
+								Name: new("staging"),
 								ProtectionRules: []*github.ProtectionRule{
 									{
-										Type:              github.Ptr("required_reviewers"),
-										PreventSelfReview: github.Ptr(true),
-										Reviewers:         []*github.RequiredReviewer{{Type: github.Ptr("User")}},
+										Type:              new("required_reviewers"),
+										PreventSelfReview: new(true),
+										Reviewers:         []*github.RequiredReviewer{{Type: new("User")}},
 									},
 								},
 							},
@@ -981,12 +981,12 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name: github.Ptr("production"),
+								Name: new("production"),
 								ProtectionRules: []*github.ProtectionRule{
 									{
-										Type:              github.Ptr("wait_timer"),
-										PreventSelfReview: github.Ptr(true),
-										WaitTimer:         github.Ptr(30),
+										Type:              new("wait_timer"),
+										PreventSelfReview: new(true),
+										WaitTimer:         new(30),
 									},
 								},
 							},
@@ -1006,9 +1006,9 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name: github.Ptr("prod"),
+								Name: new("prod"),
 								DeploymentBranchPolicy: &github.BranchPolicy{
-									ProtectedBranches: github.Ptr(true),
+									ProtectedBranches: new(true),
 								},
 							},
 						},
@@ -1027,9 +1027,9 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name: github.Ptr("dev"),
+								Name: new("dev"),
 								DeploymentBranchPolicy: &github.BranchPolicy{
-									CustomBranchPolicies: github.Ptr(true),
+									CustomBranchPolicies: new(true),
 								},
 							},
 						},
@@ -1048,10 +1048,10 @@ func TestTryListRepoEnvironments(t *testing.T) {
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
 							{
-								Name: github.Ptr("test"),
+								Name: new("test"),
 								DeploymentBranchPolicy: &github.BranchPolicy{
-									ProtectedBranches:    github.Ptr(false),
-									CustomBranchPolicies: github.Ptr(false),
+									ProtectedBranches:    new(false),
+									CustomBranchPolicies: new(false),
 								},
 							},
 						},
@@ -1069,7 +1069,7 @@ func TestTryListRepoEnvironments(t *testing.T) {
 				{
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
-							{Name: github.Ptr("env1")},
+							{Name: new("env1")},
 						},
 					},
 					StatusCode: 200,
@@ -1078,7 +1078,7 @@ func TestTryListRepoEnvironments(t *testing.T) {
 				{
 					Environments: &github.EnvResponse{
 						Environments: []*github.Environment{
-							{Name: github.Ptr("env2")},
+							{Name: new("env2")},
 						},
 					},
 					StatusCode: 200,

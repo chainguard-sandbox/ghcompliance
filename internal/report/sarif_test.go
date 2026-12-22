@@ -221,8 +221,8 @@ func TestSARIFRuleRegistrationCoversAllEmittedIDs(t *testing.T) {
 				Alerts: &policy.AlertsRule{
 					SecretScanning: &policy.AlertThreshold{MaxOpen: 0, Severity: compliance.SeverityCritical},
 					Dependabot: &policy.DependabotAlertThreshold{
-						MaxOpenCritical: intPtr(0),
-						MaxOpenHigh:     intPtr(5),
+						MaxOpenCritical: new(0),
+						MaxOpenHigh:     new(5),
 						Severity:        compliance.SeverityHigh,
 					},
 				},
@@ -324,5 +324,3 @@ func ruleAt(rules []Rule, i int) string {
 	}
 	return rules[i].ID
 }
-
-func intPtr(v int) *int { return &v }

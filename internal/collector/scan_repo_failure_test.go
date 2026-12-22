@@ -36,14 +36,14 @@ func TestScanOrg_FailedRepoStillInMap(t *testing.T) {
 			})
 		case r.URL.Path == "/orgs/test":
 			_ = json.NewEncoder(w).Encode(&github.Organization{
-				Login:                       github.Ptr("test"),
-				DefaultRepoPermission:       github.Ptr("read"),
-				TwoFactorRequirementEnabled: github.Ptr(true),
+				Login:                       new("test"),
+				DefaultRepoPermission:       new("read"),
+				TwoFactorRequirementEnabled: new(true),
 			})
 		case r.URL.Path == "/orgs/test/repos":
 			_ = json.NewEncoder(w).Encode([]*github.Repository{
-				{Name: github.Ptr("good-repo"), Private: github.Ptr(false), DefaultBranch: github.Ptr("main")},
-				{Name: github.Ptr("bad-repo"), Private: github.Ptr(true), DefaultBranch: github.Ptr("main")},
+				{Name: new("good-repo"), Private: new(false), DefaultBranch: new("main")},
+				{Name: new("bad-repo"), Private: new(true), DefaultBranch: new("main")},
 			})
 		case r.URL.Path == "/repos/test/bad-repo":
 			// Transient 500 on the bad repo's base call. With the I14
@@ -53,9 +53,9 @@ func TestScanOrg_FailedRepoStillInMap(t *testing.T) {
 			http.Error(w, `{"message":"Internal Server Error"}`, http.StatusInternalServerError)
 		case r.URL.Path == "/repos/test/good-repo":
 			_ = json.NewEncoder(w).Encode(&github.Repository{
-				Name:          github.Ptr("good-repo"),
-				Private:       github.Ptr(false),
-				DefaultBranch: github.Ptr("main"),
+				Name:          new("good-repo"),
+				Private:       new(false),
+				DefaultBranch: new("main"),
 				Permissions:   map[string]bool{"admin": true},
 			})
 		case strings.HasPrefix(r.URL.Path, "/repos/test/good-repo/"):

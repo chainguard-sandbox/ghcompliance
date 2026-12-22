@@ -31,30 +31,30 @@ func TestExtractSecuritySettings(t *testing.T) {
 			repoData: &github.Repository{
 				SecurityAndAnalysis: &github.SecurityAndAnalysis{
 					SecretScanning: &github.SecretScanning{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					SecretScanningPushProtection: &github.SecretScanningPushProtection{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					SecretScanningValidityChecks: &github.SecretScanningValidityChecks{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					DependabotSecurityUpdates: &github.DependabotSecurityUpdates{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					AdvancedSecurity: &github.AdvancedSecurity{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 				},
-				WebCommitSignoffRequired: github.Ptr(true),
+				WebCommitSignoffRequired: new(true),
 			},
 			want: &RepoControls{
-				SecretScanning:               github.Ptr(true),
-				PushProtection:               github.Ptr(true),
-				SecretScanningValidityChecks: github.Ptr(true),
-				DependabotAlertsEnabled:      github.Ptr(true),
-				AdvancedSecurity:             github.Ptr(true),
-				WebCommitSignoffRequired:     github.Ptr(true),
+				SecretScanning:               new(true),
+				PushProtection:               new(true),
+				SecretScanningValidityChecks: new(true),
+				DependabotAlertsEnabled:      new(true),
+				AdvancedSecurity:             new(true),
+				WebCommitSignoffRequired:     new(true),
 			},
 		},
 		{
@@ -62,30 +62,30 @@ func TestExtractSecuritySettings(t *testing.T) {
 			repoData: &github.Repository{
 				SecurityAndAnalysis: &github.SecurityAndAnalysis{
 					SecretScanning: &github.SecretScanning{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 					SecretScanningPushProtection: &github.SecretScanningPushProtection{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 					SecretScanningValidityChecks: &github.SecretScanningValidityChecks{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 					DependabotSecurityUpdates: &github.DependabotSecurityUpdates{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 					AdvancedSecurity: &github.AdvancedSecurity{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 				},
-				WebCommitSignoffRequired: github.Ptr(false),
+				WebCommitSignoffRequired: new(false),
 			},
 			want: &RepoControls{
-				SecretScanning:               github.Ptr(false),
-				PushProtection:               github.Ptr(false),
-				SecretScanningValidityChecks: github.Ptr(false),
-				DependabotAlertsEnabled:      github.Ptr(false),
-				AdvancedSecurity:             github.Ptr(false),
-				WebCommitSignoffRequired:     github.Ptr(false),
+				SecretScanning:               new(false),
+				PushProtection:               new(false),
+				SecretScanningValidityChecks: new(false),
+				DependabotAlertsEnabled:      new(false),
+				AdvancedSecurity:             new(false),
+				WebCommitSignoffRequired:     new(false),
 			},
 		},
 		{
@@ -93,28 +93,28 @@ func TestExtractSecuritySettings(t *testing.T) {
 			repoData: &github.Repository{
 				SecurityAndAnalysis: &github.SecurityAndAnalysis{
 					SecretScanning: &github.SecretScanning{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					SecretScanningPushProtection: &github.SecretScanningPushProtection{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 					SecretScanningValidityChecks: nil, // Not set
 					DependabotSecurityUpdates: &github.DependabotSecurityUpdates{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					AdvancedSecurity: &github.AdvancedSecurity{
-						Status: github.Ptr("disabled"),
+						Status: new("disabled"),
 					},
 				},
-				WebCommitSignoffRequired: github.Ptr(true),
+				WebCommitSignoffRequired: new(true),
 			},
 			want: &RepoControls{
-				SecretScanning:               github.Ptr(true),
-				PushProtection:               github.Ptr(false),
+				SecretScanning:               new(true),
+				PushProtection:               new(false),
 				SecretScanningValidityChecks: nil, // Should remain nil
-				DependabotAlertsEnabled:      github.Ptr(true),
-				AdvancedSecurity:             github.Ptr(false),
-				WebCommitSignoffRequired:     github.Ptr(true),
+				DependabotAlertsEnabled:      new(true),
+				AdvancedSecurity:             new(false),
+				WebCommitSignoffRequired:     new(true),
 			},
 		},
 		{
@@ -122,19 +122,19 @@ func TestExtractSecuritySettings(t *testing.T) {
 			repoData: &github.Repository{
 				SecurityAndAnalysis: &github.SecurityAndAnalysis{
 					SecretScanning: &github.SecretScanning{
-						Status: github.Ptr(statusEnabled),
+						Status: new(statusEnabled),
 					},
 					// Other fields nil
 				},
 				WebCommitSignoffRequired: nil,
 			},
 			want: &RepoControls{
-				SecretScanning:               github.Ptr(true),
+				SecretScanning:               new(true),
 				PushProtection:               nil,
 				SecretScanningValidityChecks: nil,
 				DependabotAlertsEnabled:      nil,
 				AdvancedSecurity:             nil,
-				WebCommitSignoffRequired:     github.Ptr(false), // GetWebCommitSignoffRequired returns false for nil repoData field
+				WebCommitSignoffRequired:     new(false), // GetWebCommitSignoffRequired returns false for nil repoData field
 			},
 		},
 	}
@@ -176,13 +176,13 @@ func TestExtractRepoConfig(t *testing.T) {
 		{
 			name: "public non-archived repository",
 			repoData: &github.Repository{
-				Private:       github.Ptr(false),
-				Visibility:    github.Ptr("public"),
-				Archived:      github.Ptr(false),
-				Disabled:      github.Ptr(false),
-				Fork:          github.Ptr(false),
-				IsTemplate:    github.Ptr(false),
-				DefaultBranch: github.Ptr("main"),
+				Private:       new(false),
+				Visibility:    new("public"),
+				Archived:      new(false),
+				Disabled:      new(false),
+				Fork:          new(false),
+				IsTemplate:    new(false),
+				DefaultBranch: new("main"),
 			},
 			want: &RepoControls{
 				Private:       false,
@@ -197,13 +197,13 @@ func TestExtractRepoConfig(t *testing.T) {
 		{
 			name: "private archived fork",
 			repoData: &github.Repository{
-				Private:       github.Ptr(true),
-				Visibility:    github.Ptr("private"),
-				Archived:      github.Ptr(true),
-				Disabled:      github.Ptr(false),
-				Fork:          github.Ptr(true),
-				IsTemplate:    github.Ptr(false),
-				DefaultBranch: github.Ptr("master"),
+				Private:       new(true),
+				Visibility:    new("private"),
+				Archived:      new(true),
+				Disabled:      new(false),
+				Fork:          new(true),
+				IsTemplate:    new(false),
+				DefaultBranch: new("master"),
 			},
 			want: &RepoControls{
 				Private:       true,
@@ -218,13 +218,13 @@ func TestExtractRepoConfig(t *testing.T) {
 		{
 			name: "template repository",
 			repoData: &github.Repository{
-				Private:       github.Ptr(false),
-				Visibility:    github.Ptr("public"),
-				Archived:      github.Ptr(false),
-				Disabled:      github.Ptr(false),
-				Fork:          github.Ptr(false),
-				IsTemplate:    github.Ptr(true),
-				DefaultBranch: github.Ptr("main"),
+				Private:       new(false),
+				Visibility:    new("public"),
+				Archived:      new(false),
+				Disabled:      new(false),
+				Fork:          new(false),
+				IsTemplate:    new(true),
+				DefaultBranch: new("main"),
 			},
 			want: &RepoControls{
 				Private:       false,
@@ -239,13 +239,13 @@ func TestExtractRepoConfig(t *testing.T) {
 		{
 			name: "disabled repository",
 			repoData: &github.Repository{
-				Private:       github.Ptr(true),
-				Visibility:    github.Ptr("private"),
-				Archived:      github.Ptr(false),
-				Disabled:      github.Ptr(true),
-				Fork:          github.Ptr(false),
-				IsTemplate:    github.Ptr(false),
-				DefaultBranch: github.Ptr("develop"),
+				Private:       new(true),
+				Visibility:    new("private"),
+				Archived:      new(false),
+				Disabled:      new(true),
+				Fork:          new(false),
+				IsTemplate:    new(false),
+				DefaultBranch: new("develop"),
 			},
 			want: &RepoControls{
 				Private:       true,
@@ -260,13 +260,13 @@ func TestExtractRepoConfig(t *testing.T) {
 		{
 			name: "internal visibility",
 			repoData: &github.Repository{
-				Private:       github.Ptr(false),
-				Visibility:    github.Ptr("internal"),
-				Archived:      github.Ptr(false),
-				Disabled:      github.Ptr(false),
-				Fork:          github.Ptr(false),
-				IsTemplate:    github.Ptr(false),
-				DefaultBranch: github.Ptr("main"),
+				Private:       new(false),
+				Visibility:    new("internal"),
+				Archived:      new(false),
+				Disabled:      new(false),
+				Fork:          new(false),
+				IsTemplate:    new(false),
+				DefaultBranch: new("main"),
 			},
 			want: &RepoControls{
 				Private:       false,

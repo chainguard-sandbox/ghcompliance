@@ -38,7 +38,7 @@ func TestTryListRepoRulesets(t *testing.T) {
 			name: "single ruleset with successful detail fetch",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(1)),
+					ID:          new(int64(1)),
 					Name:        "test-ruleset",
 					Enforcement: "active",
 					Source:      "repo",
@@ -46,7 +46,7 @@ func TestTryListRepoRulesets(t *testing.T) {
 			},
 			detailsByID: map[int64]*github.RepositoryRuleset{
 				1: {
-					ID:          github.Ptr(int64(1)),
+					ID:          new(int64(1)),
 					Name:        "test-ruleset",
 					Enforcement: "active",
 					Rules: &github.RepositoryRulesetRules{
@@ -64,7 +64,7 @@ func TestTryListRepoRulesets(t *testing.T) {
 			name: "detail fetch fails - falls back to summary",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(2)),
+					ID:          new(int64(2)),
 					Name:        "protected-ruleset",
 					Enforcement: "active",
 					Source:      "org",
@@ -84,7 +84,7 @@ func TestTryListRepoRulesets(t *testing.T) {
 			name: "detail fetch returns nil - falls back to summary",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(3)),
+					ID:          new(int64(3)),
 					Name:        "nil-detail",
 					Enforcement: "active",
 					Source:      "repo",
@@ -103,13 +103,13 @@ func TestTryListRepoRulesets(t *testing.T) {
 			name: "mixed success and failure",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(10)),
+					ID:          new(int64(10)),
 					Name:        "good",
 					Enforcement: "active",
 					Source:      "repo",
 				},
 				{
-					ID:          github.Ptr(int64(11)),
+					ID:          new(int64(11)),
 					Name:        "blocked",
 					Enforcement: "active",
 					Source:      "org",
@@ -117,7 +117,7 @@ func TestTryListRepoRulesets(t *testing.T) {
 			},
 			detailsByID: map[int64]*github.RepositoryRuleset{
 				10: {
-					ID:          github.Ptr(int64(10)),
+					ID:          new(int64(10)),
 					Name:        "good",
 					Enforcement: "active",
 					Rules: &github.RepositoryRulesetRules{
@@ -247,14 +247,14 @@ func TestTryListOrgRepositoryRulesets(t *testing.T) {
 			name: "successful detail fetch",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(100)),
+					ID:          new(int64(100)),
 					Name:        "org-ruleset",
 					Enforcement: "active",
 				},
 			},
 			detailsByID: map[int64]*github.RepositoryRuleset{
 				100: {
-					ID:          github.Ptr(int64(100)),
+					ID:          new(int64(100)),
 					Name:        "org-ruleset",
 					Enforcement: "active",
 					Rules: &github.RepositoryRulesetRules{
@@ -272,7 +272,7 @@ func TestTryListOrgRepositoryRulesets(t *testing.T) {
 			name: "detail fetch fails - falls back to summary with Organization source",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(101)),
+					ID:          new(int64(101)),
 					Name:        "blocked",
 					Enforcement: "active",
 					Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -291,7 +291,7 @@ func TestTryListOrgRepositoryRulesets(t *testing.T) {
 			name: "detail returns nil - falls back to summary",
 			summaries: []*github.RepositoryRuleset{
 				{
-					ID:          github.Ptr(int64(102)),
+					ID:          new(int64(102)),
 					Name:        "nil-detail",
 					Enforcement: "active",
 				},
