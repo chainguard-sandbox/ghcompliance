@@ -24,16 +24,16 @@ func TestCollectRepo(t *testing.T) {
 		{
 			name: "successful collection with admin access",
 			repoData: &github.Repository{
-				Name:          github.Ptr("test-repo"),
-				Private:       github.Ptr(false),
-				Visibility:    github.Ptr("public"),
-				Archived:      github.Ptr(false),
-				Disabled:      github.Ptr(false),
-				DefaultBranch: github.Ptr("main"),
+				Name:          new("test-repo"),
+				Private:       new(false),
+				Visibility:    new("public"),
+				Archived:      new(false),
+				Disabled:      new(false),
+				DefaultBranch: new("main"),
 				Permissions:   map[string]bool{"admin": true, "push": true, "pull": true},
 				SecurityAndAnalysis: &github.SecurityAndAnalysis{
 					SecretScanning: &github.SecretScanning{
-						Status: github.Ptr("enabled"),
+						Status: new("enabled"),
 					},
 				},
 			},
@@ -43,9 +43,9 @@ func TestCollectRepo(t *testing.T) {
 		{
 			name: "successful collection without admin access",
 			repoData: &github.Repository{
-				Name:          github.Ptr("test-repo"),
-				Private:       github.Ptr(true),
-				DefaultBranch: github.Ptr("main"),
+				Name:          new("test-repo"),
+				Private:       new(true),
+				DefaultBranch: new("main"),
 				Permissions:   map[string]bool{"push": true, "pull": true},
 			},
 			statusCode: 200,
@@ -100,12 +100,12 @@ func TestCollectRepo(t *testing.T) {
 				case "/repos/test/test/actions/permissions/workflow":
 					w.WriteHeader(200)
 					_ = json.NewEncoder(w).Encode(&github.DefaultWorkflowPermissionOrganization{
-						DefaultWorkflowPermissions: github.Ptr("read"),
+						DefaultWorkflowPermissions: new("read"),
 					})
 				case "/repos/test/test/actions/permissions":
 					w.WriteHeader(200)
 					_ = json.NewEncoder(w).Encode(&github.ActionsPermissionsRepository{
-						Enabled: github.Ptr(true),
+						Enabled: new(true),
 					})
 				case "/repos/test/test/actions/permissions/workflow/fork-pull-requests":
 					w.WriteHeader(200)
@@ -182,10 +182,10 @@ func TestCollectRepo(t *testing.T) {
 // MaxAPICallsPerRepo in pkg/github/ratelimit.go accordingly.
 func TestCollectRepo_APICallCount(t *testing.T) {
 	repoData := &github.Repository{
-		Name:          github.Ptr("test-repo"),
-		Private:       github.Ptr(false),
-		Visibility:    github.Ptr("public"),
-		DefaultBranch: github.Ptr("main"),
+		Name:          new("test-repo"),
+		Private:       new(false),
+		Visibility:    new("public"),
+		DefaultBranch: new("main"),
 		Permissions:   map[string]bool{"admin": true, "push": true, "pull": true},
 	}
 
@@ -214,12 +214,12 @@ func TestCollectRepo_APICallCount(t *testing.T) {
 		case "/repos/test/test/actions/permissions/workflow":
 			w.WriteHeader(200)
 			_ = json.NewEncoder(w).Encode(&github.DefaultWorkflowPermissionOrganization{
-				DefaultWorkflowPermissions: github.Ptr("read"),
+				DefaultWorkflowPermissions: new("read"),
 			})
 		case "/repos/test/test/actions/permissions":
 			w.WriteHeader(200)
 			_ = json.NewEncoder(w).Encode(&github.ActionsPermissionsRepository{
-				Enabled: github.Ptr(true),
+				Enabled: new(true),
 			})
 		case "/repos/test/test/actions/permissions/workflow/fork-pull-requests":
 			w.WriteHeader(200)

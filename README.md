@@ -24,7 +24,7 @@ Fine-grained PAT details and code-scanning alert counts are captured in the inve
 
 ## Installation
 
-No binary releases yet. Requires Go 1.25+:
+No binary releases yet. Requires Go 1.26+:
 
 ```bash
 git clone https://github.com/chainguard-sandbox/ghcompliance

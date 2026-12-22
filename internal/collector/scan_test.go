@@ -26,22 +26,22 @@ func TestScanOrg(t *testing.T) {
 		{
 			name: "successful scan with multiple repos",
 			orgData: &github.Organization{
-				Login:                       github.Ptr("test-org"),
-				DefaultRepoPermission:       github.Ptr("read"),
-				TwoFactorRequirementEnabled: github.Ptr(true),
+				Login:                       new("test-org"),
+				DefaultRepoPermission:       new("read"),
+				TwoFactorRequirementEnabled: new(true),
 			},
 			repos: []*github.Repository{
-				{Name: github.Ptr("repo1"), Private: github.Ptr(false), DefaultBranch: github.Ptr("main")},
-				{Name: github.Ptr("repo2"), Private: github.Ptr(true), DefaultBranch: github.Ptr("main")},
+				{Name: new("repo1"), Private: new(false), DefaultBranch: new("main")},
+				{Name: new("repo2"), Private: new(true), DefaultBranch: new("main")},
 			},
 			wantError: false,
 		},
 		{
 			name: "scan with no repos",
 			orgData: &github.Organization{
-				Login:                       github.Ptr("empty-org"),
-				DefaultRepoPermission:       github.Ptr("read"),
-				TwoFactorRequirementEnabled: github.Ptr(true),
+				Login:                       new("empty-org"),
+				DefaultRepoPermission:       new("read"),
+				TwoFactorRequirementEnabled: new(true),
 			},
 			repos:     []*github.Repository{},
 			wantError: false,
@@ -193,7 +193,7 @@ func TestScanOrgErrors(t *testing.T) {
 					}
 					w.WriteHeader(200)
 					_ = json.NewEncoder(w).Encode(&github.Organization{
-						Login: github.Ptr("test"),
+						Login: new("test"),
 					})
 				case "/orgs/test/repos":
 					if tt.failRepoList {
@@ -203,7 +203,7 @@ func TestScanOrgErrors(t *testing.T) {
 					}
 					w.WriteHeader(200)
 					_ = json.NewEncoder(w).Encode([]*github.Repository{
-						{Name: github.Ptr("repo1")},
+						{Name: new("repo1")},
 					})
 				case "/rate_limit":
 					if tt.failRateLimit {

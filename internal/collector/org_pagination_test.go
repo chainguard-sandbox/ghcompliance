@@ -36,9 +36,9 @@ func TestTryCountOrgWebhooks(t *testing.T) {
 			responses: []webhooksResponse{
 				{
 					Hooks: []*github.Hook{
-						{ID: github.Ptr(int64(1))},
-						{ID: github.Ptr(int64(2))},
-						{ID: github.Ptr(int64(3))},
+						{ID: new(int64(1))},
+						{ID: new(int64(2))},
+						{ID: new(int64(3))},
 					},
 					StatusCode: 200,
 				},
@@ -52,14 +52,14 @@ func TestTryCountOrgWebhooks(t *testing.T) {
 			responses: []webhooksResponse{
 				{
 					Hooks: []*github.Hook{
-						{ID: github.Ptr(int64(1))},
+						{ID: new(int64(1))},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Hooks: []*github.Hook{
-						{ID: github.Ptr(int64(2))},
+						{ID: new(int64(2))},
 					},
 					StatusCode: 200,
 				},
@@ -148,8 +148,8 @@ func TestTryCountOrgOutsideCollaborators(t *testing.T) {
 			responses: []orgCollaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
-						{Login: github.Ptr("user2")},
+						{Login: new("user1")},
+						{Login: new("user2")},
 					},
 					StatusCode: 200,
 				},
@@ -163,15 +163,15 @@ func TestTryCountOrgOutsideCollaborators(t *testing.T) {
 			responses: []orgCollaboratorsResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1")},
+						{Login: new("user1")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user2")},
-						{Login: github.Ptr("user3")},
+						{Login: new("user2")},
+						{Login: new("user3")},
 					},
 					StatusCode: 200,
 				},
@@ -260,8 +260,8 @@ func TestTryListOrgOutsideCollaborators(t *testing.T) {
 			responses: []orgCollaboratorsDetailResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1"), RoleName: github.Ptr("admin"), TwoFactorAuthentication: github.Ptr(true)},
-						{Login: github.Ptr("user2"), RoleName: github.Ptr("write"), TwoFactorAuthentication: github.Ptr(false)},
+						{Login: new("user1"), RoleName: new("admin"), TwoFactorAuthentication: new(true)},
+						{Login: new("user2"), RoleName: new("write"), TwoFactorAuthentication: new(false)},
 					},
 					StatusCode: 200,
 				},
@@ -275,14 +275,14 @@ func TestTryListOrgOutsideCollaborators(t *testing.T) {
 			responses: []orgCollaboratorsDetailResponse{
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user1"), RoleName: github.Ptr("read")},
+						{Login: new("user1"), RoleName: new("read")},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Collaborators: []*github.User{
-						{Login: github.Ptr("user2"), RoleName: github.Ptr("write")},
+						{Login: new("user2"), RoleName: new("write")},
 					},
 					StatusCode: 200,
 				},
@@ -372,10 +372,10 @@ func TestTryListOrgPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.Invitation{
 						{
-							Role:      github.Ptr("member"),
-							Login:     github.Ptr("invitee1"),
-							Email:     github.Ptr("invitee1@example.com"),
-							Inviter:   &github.User{Login: github.Ptr("admin1")},
+							Role:      new("member"),
+							Login:     new("invitee1"),
+							Email:     new("invitee1@example.com"),
+							Inviter:   &github.User{Login: new("admin1")},
 							CreatedAt: &github.Timestamp{Time: mustParseTimeOrg("2024-01-01T00:00:00Z")},
 						},
 					},
@@ -392,8 +392,8 @@ func TestTryListOrgPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.Invitation{
 						{
-							Role:      github.Ptr("billing_manager"),
-							Login:     github.Ptr("user1"),
+							Role:      new("billing_manager"),
+							Login:     new("user1"),
 							CreatedAt: &github.Timestamp{Time: mustParseTimeOrg("2024-01-01T00:00:00Z")},
 							// No email, no inviter
 						},
@@ -404,9 +404,9 @@ func TestTryListOrgPendingInvitations(t *testing.T) {
 				{
 					Invitations: []*github.Invitation{
 						{
-							Role:      github.Ptr("member"),
-							Email:     github.Ptr("user2@example.com"),
-							Inviter:   &github.User{Login: github.Ptr("admin2")},
+							Role:      new("member"),
+							Email:     new("user2@example.com"),
+							Inviter:   &github.User{Login: new("admin2")},
 							CreatedAt: &github.Timestamp{Time: mustParseTimeOrg("2024-01-02T00:00:00Z")},
 							// No login
 						},
@@ -528,8 +528,8 @@ func TestTryListOrgGitHubApps(t *testing.T) {
 				{
 					Installations: &github.OrganizationInstallations{
 						Installations: []*github.Installation{
-							{AppSlug: github.Ptr("github-actions")},
-							{AppSlug: github.Ptr("dependabot")},
+							{AppSlug: new("github-actions")},
+							{AppSlug: new("dependabot")},
 						},
 					},
 					StatusCode: 200,
@@ -545,7 +545,7 @@ func TestTryListOrgGitHubApps(t *testing.T) {
 				{
 					Installations: &github.OrganizationInstallations{
 						Installations: []*github.Installation{
-							{AppSlug: github.Ptr("app1")},
+							{AppSlug: new("app1")},
 							{AppSlug: nil}, // No slug
 						},
 					},
@@ -562,7 +562,7 @@ func TestTryListOrgGitHubApps(t *testing.T) {
 				{
 					Installations: &github.OrganizationInstallations{
 						Installations: []*github.Installation{
-							{AppSlug: github.Ptr("app1")},
+							{AppSlug: new("app1")},
 						},
 					},
 					StatusCode: 200,
@@ -571,7 +571,7 @@ func TestTryListOrgGitHubApps(t *testing.T) {
 				{
 					Installations: &github.OrganizationInstallations{
 						Installations: []*github.Installation{
-							{AppSlug: github.Ptr("app2")},
+							{AppSlug: new("app2")},
 						},
 					},
 					StatusCode: 200,
@@ -668,9 +668,9 @@ func TestTryListOrgSecurityManagerTeams(t *testing.T) {
 		{
 			name: "multiple teams",
 			teams: []*github.Team{
-				{Name: github.Ptr("Security")},
-				{Name: github.Ptr("Compliance")},
-				{Name: github.Ptr("Audit")},
+				{Name: new("Security")},
+				{Name: new("Compliance")},
+				{Name: new("Audit")},
 			},
 			statusCode:   200,
 			wantCount:    3,
@@ -744,13 +744,13 @@ func TestTryGetOrgActionsPermissions(t *testing.T) {
 		{
 			name: "enabled with selected repos",
 			perms: &github.ActionsPermissions{
-				EnabledRepositories: github.Ptr("selected"),
-				AllowedActions:      github.Ptr("selected"),
+				EnabledRepositories: new("selected"),
+				AllowedActions:      new("selected"),
 			},
 			statusCode: 200,
 			wantPerms: &OrgActionsPermissions{
-				EnabledRepositories: github.Ptr("selected"),
-				AllowedActions:      github.Ptr("selected"),
+				EnabledRepositories: new("selected"),
+				AllowedActions:      new("selected"),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -758,13 +758,13 @@ func TestTryGetOrgActionsPermissions(t *testing.T) {
 		{
 			name: "enabled for all repos",
 			perms: &github.ActionsPermissions{
-				EnabledRepositories: github.Ptr("all"),
-				AllowedActions:      github.Ptr("all"),
+				EnabledRepositories: new("all"),
+				AllowedActions:      new("all"),
 			},
 			statusCode: 200,
 			wantPerms: &OrgActionsPermissions{
-				EnabledRepositories: github.Ptr("all"),
-				AllowedActions:      github.Ptr("all"),
+				EnabledRepositories: new("all"),
+				AllowedActions:      new("all"),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -858,14 +858,14 @@ func TestTryListOrgCodeSecurityConfigurations(t *testing.T) {
 						{
 							Name:                          "full-security",
 							Description:                   "Complete security configuration",
-							TargetType:                    github.Ptr("all"),
-							Enforcement:                   github.Ptr("enforced"),
-							SecretScanning:                github.Ptr("enabled"),
-							SecretScanningPushProtection:  github.Ptr("enabled"),
-							DependabotAlerts:              github.Ptr("enabled"),
-							DependabotSecurityUpdates:     github.Ptr("enabled"),
-							CodeScanningDefaultSetup:      github.Ptr("enabled"),
-							PrivateVulnerabilityReporting: github.Ptr("enabled"),
+							TargetType:                    new("all"),
+							Enforcement:                   new("enforced"),
+							SecretScanning:                new("enabled"),
+							SecretScanningPushProtection:  new("enabled"),
+							DependabotAlerts:              new("enabled"),
+							DependabotSecurityUpdates:     new("enabled"),
+							CodeScanningDefaultSetup:      new("enabled"),
+							PrivateVulnerabilityReporting: new("enabled"),
 						},
 					},
 					StatusCode: 200,
@@ -883,8 +883,8 @@ func TestTryListOrgCodeSecurityConfigurations(t *testing.T) {
 						{
 							Name:             "partial",
 							Description:      "Partial config",
-							SecretScanning:   github.Ptr("enabled"),
-							DependabotAlerts: github.Ptr("enabled"),
+							SecretScanning:   new("enabled"),
+							DependabotAlerts: new("enabled"),
 							// Other fields nil
 						},
 					},

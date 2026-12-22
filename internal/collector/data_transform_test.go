@@ -54,7 +54,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "basic ruleset without rules",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(123)),
+				ID:          new(int64(123)),
 				Name:        "test-ruleset",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -72,7 +72,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with creation rule",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(456)),
+				ID:          new(int64(456)),
 				Name:        "protect-main",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -93,7 +93,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with multiple basic rules",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(789)),
+				ID:          new(int64(789)),
 				Name:        "full-protection",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -119,7 +119,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with branch name pattern",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(111)),
+				ID:          new(int64(111)),
 				Name:        "branch-pattern",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -144,7 +144,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with tag name pattern",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(222)),
+				ID:          new(int64(222)),
 				Name:        "tag-pattern",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("tag"); return &t }(),
@@ -169,7 +169,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with pull request reviews",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(333)),
+				ID:          new(int64(333)),
 				Name:        "require-reviews",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -187,13 +187,13 @@ func TestExtractRulesetDetails(t *testing.T) {
 				Target:                       "branch",
 				Source:                       "repo",
 				RuleTypes:                    []string{"pull_request"},
-				RequiredApprovingReviewCount: github.Ptr(2),
+				RequiredApprovingReviewCount: new(2),
 			},
 		},
 		{
 			name: "ruleset with status checks",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(444)),
+				ID:          new(int64(444)),
 				Name:        "status-checks",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -221,7 +221,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with required workflows",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(555)),
+				ID:          new(int64(555)),
 				Name:        "workflow-gates",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -248,7 +248,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "comprehensive ruleset with all features",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(999)),
+				ID:          new(int64(999)),
 				Name:        "comprehensive",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -284,7 +284,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 				Source:                       "org",
 				RuleTypes:                    []string{"creation", "update", "required_signatures", "branch_name_pattern", "pull_request", "required_status_checks", "workflows"},
 				BranchNamePatterns:           []string{"starts_with", "main"},
-				RequiredApprovingReviewCount: github.Ptr(1),
+				RequiredApprovingReviewCount: new(1),
 				RequiredStatusChecks:         []string{"ci/build"},
 				RequiredWorkflows:            []string{".github/workflows/test.yml"},
 			},
@@ -292,7 +292,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with empty pattern strings",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(666)),
+				ID:          new(int64(666)),
 				Name:        "empty-patterns",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -317,7 +317,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with zero review count is not included",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(777)),
+				ID:          new(int64(777)),
 				Name:        "zero-reviews",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),
@@ -341,7 +341,7 @@ func TestExtractRulesetDetails(t *testing.T) {
 		{
 			name: "ruleset with empty context in status checks",
 			rs: &github.RepositoryRuleset{
-				ID:          github.Ptr(int64(888)),
+				ID:          new(int64(888)),
 				Name:        "empty-context",
 				Enforcement: "active",
 				Target:      func() *github.RulesetTarget { t := github.RulesetTarget("branch"); return &t }(),

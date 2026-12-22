@@ -37,20 +37,20 @@ func TestTryCountRepoDependabotAlerts(t *testing.T) {
 			responses: []dependabotAlertsResponse{
 				{
 					Alerts: []*github.DependabotAlert{
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("critical")}},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("high")}},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("medium")}},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("low")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("critical")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("high")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("medium")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("low")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 4,
 			wantSeverity: &DependabotAlertSeverity{
-				Critical: github.Ptr(1),
-				High:     github.Ptr(1),
-				Medium:   github.Ptr(1),
-				Low:      github.Ptr(1),
+				Critical: new(1),
+				High:     new(1),
+				Medium:   new(1),
+				Low:      new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -60,25 +60,25 @@ func TestTryCountRepoDependabotAlerts(t *testing.T) {
 			responses: []dependabotAlertsResponse{
 				{
 					Alerts: []*github.DependabotAlert{
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("critical")}},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("high")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("critical")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("high")}},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Alerts: []*github.DependabotAlert{
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("critical")}},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("medium")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("critical")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("medium")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 4,
 			wantSeverity: &DependabotAlertSeverity{
-				Critical: github.Ptr(2),
-				High:     github.Ptr(1),
-				Medium:   github.Ptr(1),
+				Critical: new(2),
+				High:     new(1),
+				Medium:   new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -89,14 +89,14 @@ func TestTryCountRepoDependabotAlerts(t *testing.T) {
 				{
 					Alerts: []*github.DependabotAlert{
 						{SecurityAdvisory: nil},
-						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: github.Ptr("high")}},
+						{SecurityAdvisory: &github.DependabotSecurityAdvisory{Severity: new("high")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 2,
 			wantSeverity: &DependabotAlertSeverity{
-				High: github.Ptr(1),
+				High: new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -221,16 +221,16 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 			responses: []codeScanningAlertsResponse{
 				{
 					Alerts: []*github.Alert{
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("critical")}},
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("high")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("critical")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("high")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 2,
 			wantSeverity: &CodeScanningAlertSeverity{
-				Critical: github.Ptr(1),
-				High:     github.Ptr(1),
+				Critical: new(1),
+				High:     new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -240,16 +240,16 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 			responses: []codeScanningAlertsResponse{
 				{
 					Alerts: []*github.Alert{
-						{Rule: &github.Rule{Severity: github.Ptr("warning")}},
-						{Rule: &github.Rule{Severity: github.Ptr("note")}},
+						{Rule: &github.Rule{Severity: new("warning")}},
+						{Rule: &github.Rule{Severity: new("note")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 2,
 			wantSeverity: &CodeScanningAlertSeverity{
-				Warning: github.Ptr(1),
-				Note:    github.Ptr(1),
+				Warning: new(1),
+				Note:    new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -260,12 +260,12 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 				{
 					Alerts: []*github.Alert{
 						{Rule: &github.Rule{
-							SecuritySeverityLevel: github.Ptr("critical"),
-							Severity:              github.Ptr("warning"),
+							SecuritySeverityLevel: new("critical"),
+							Severity:              new("warning"),
 						}},
 						{Rule: &github.Rule{
-							SecuritySeverityLevel: github.Ptr("high"),
-							Severity:              github.Ptr("error"),
+							SecuritySeverityLevel: new("high"),
+							Severity:              new("error"),
 						}},
 					},
 					StatusCode: 200,
@@ -273,9 +273,9 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 			},
 			wantCount: 2,
 			wantSeverity: &CodeScanningAlertSeverity{
-				Critical: github.Ptr(1),
-				High:     github.Ptr(1),
-				Warning:  github.Ptr(1),
+				Critical: new(1),
+				High:     new(1),
+				Warning:  new(1),
 				// Note: "error" is not tracked in rule severity
 			},
 			wantOK:       true,
@@ -286,23 +286,23 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 			responses: []codeScanningAlertsResponse{
 				{
 					Alerts: []*github.Alert{
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("critical")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("critical")}},
 					},
 					StatusCode: 200,
 					NextPage:   2,
 				},
 				{
 					Alerts: []*github.Alert{
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("critical")}},
-						{Rule: &github.Rule{Severity: github.Ptr("warning")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("critical")}},
+						{Rule: &github.Rule{Severity: new("warning")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 3,
 			wantSeverity: &CodeScanningAlertSeverity{
-				Critical: github.Ptr(2),
-				Warning:  github.Ptr(1),
+				Critical: new(2),
+				Warning:  new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -313,14 +313,14 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 				{
 					Alerts: []*github.Alert{
 						{Rule: nil}, // No rule
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("high")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("high")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 2,
 			wantSeverity: &CodeScanningAlertSeverity{
-				High: github.Ptr(1),
+				High: new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -331,14 +331,14 @@ func TestTryCountRepoCodeScanningAlerts(t *testing.T) {
 				{
 					Alerts: []*github.Alert{
 						{Rule: &github.Rule{SecuritySeverityLevel: nil, Severity: nil}},
-						{Rule: &github.Rule{SecuritySeverityLevel: github.Ptr("medium")}},
+						{Rule: &github.Rule{SecuritySeverityLevel: new("medium")}},
 					},
 					StatusCode: 200,
 				},
 			},
 			wantCount: 2,
 			wantSeverity: &CodeScanningAlertSeverity{
-				Medium: github.Ptr(1),
+				Medium: new(1),
 			},
 			wantOK:       true,
 			wantWarnings: 0,

@@ -25,8 +25,8 @@ func TestTryGetRepoWorkflowPermissions(t *testing.T) {
 		{
 			name: "read permissions",
 			response: &github.DefaultWorkflowPermissionOrganization{
-				DefaultWorkflowPermissions:   github.Ptr("read"),
-				CanApprovePullRequestReviews: github.Ptr(false),
+				DefaultWorkflowPermissions:   new("read"),
+				CanApprovePullRequestReviews: new(false),
 			},
 			statusCode: 200,
 			wantPerms: &WorkflowPermissions{
@@ -39,8 +39,8 @@ func TestTryGetRepoWorkflowPermissions(t *testing.T) {
 		{
 			name: "write permissions with PR approval",
 			response: &github.DefaultWorkflowPermissionOrganization{
-				DefaultWorkflowPermissions:   github.Ptr("write"),
-				CanApprovePullRequestReviews: github.Ptr(true),
+				DefaultWorkflowPermissions:   new("write"),
+				CanApprovePullRequestReviews: new(true),
 			},
 			statusCode: 200,
 			wantPerms: &WorkflowPermissions{
@@ -114,13 +114,13 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 		{
 			name: "enabled with selected actions",
 			response: &github.ActionsPermissionsRepository{
-				Enabled:        github.Ptr(true),
-				AllowedActions: github.Ptr("selected"),
+				Enabled:        new(true),
+				AllowedActions: new("selected"),
 			},
 			statusCode: 200,
 			wantPerms: &ActionsPermissions{
-				Enabled:        github.Ptr(true),
-				AllowedActions: github.Ptr("selected"),
+				Enabled:        new(true),
+				AllowedActions: new("selected"),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -128,13 +128,13 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 		{
 			name: "disabled actions",
 			response: &github.ActionsPermissionsRepository{
-				Enabled:        github.Ptr(false),
-				AllowedActions: github.Ptr("none"),
+				Enabled:        new(false),
+				AllowedActions: new("none"),
 			},
 			statusCode: 200,
 			wantPerms: &ActionsPermissions{
-				Enabled:        github.Ptr(false),
-				AllowedActions: github.Ptr("none"),
+				Enabled:        new(false),
+				AllowedActions: new("none"),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -142,15 +142,15 @@ func TestTryGetRepoActionsPermissions(t *testing.T) {
 		{
 			name: "sha pinning enabled",
 			response: &github.ActionsPermissionsRepository{
-				Enabled:            github.Ptr(true),
-				AllowedActions:     github.Ptr("selected"),
-				SHAPinningRequired: github.Ptr(true),
+				Enabled:            new(true),
+				AllowedActions:     new("selected"),
+				SHAPinningRequired: new(true),
 			},
 			statusCode: 200,
 			wantPerms: &ActionsPermissions{
-				Enabled:            github.Ptr(true),
-				AllowedActions:     github.Ptr("selected"),
-				SHAPinningRequired: github.Ptr(true),
+				Enabled:            new(true),
+				AllowedActions:     new("selected"),
+				SHAPinningRequired: new(true),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -224,17 +224,17 @@ func TestTryGetRepoForkPRWorkflowPermissions(t *testing.T) {
 		{
 			name: "all permissions enabled",
 			response: &github.WorkflowsPermissions{
-				RunWorkflowsFromForkPullRequests:  github.Ptr(true),
-				SendWriteTokensToWorkflows:        github.Ptr(true),
-				SendSecretsAndVariables:           github.Ptr(true),
-				RequireApprovalForForkPRWorkflows: github.Ptr(false),
+				RunWorkflowsFromForkPullRequests:  new(true),
+				SendWriteTokensToWorkflows:        new(true),
+				SendSecretsAndVariables:           new(true),
+				RequireApprovalForForkPRWorkflows: new(false),
 			},
 			statusCode: 200,
 			wantPerms: &ForkPRWorkflowPermissions{
-				RunWorkflowsFromForkPullRequests:  github.Ptr(true),
-				SendWriteTokensToWorkflows:        github.Ptr(true),
-				SendSecretsAndVariables:           github.Ptr(true),
-				RequireApprovalForForkPRWorkflows: github.Ptr(false),
+				RunWorkflowsFromForkPullRequests:  new(true),
+				SendWriteTokensToWorkflows:        new(true),
+				SendSecretsAndVariables:           new(true),
+				RequireApprovalForForkPRWorkflows: new(false),
 			},
 			wantOK:       true,
 			wantWarnings: 0,
@@ -242,17 +242,17 @@ func TestTryGetRepoForkPRWorkflowPermissions(t *testing.T) {
 		{
 			name: "restricted settings",
 			response: &github.WorkflowsPermissions{
-				RunWorkflowsFromForkPullRequests:  github.Ptr(false),
-				SendWriteTokensToWorkflows:        github.Ptr(false),
-				SendSecretsAndVariables:           github.Ptr(false),
-				RequireApprovalForForkPRWorkflows: github.Ptr(true),
+				RunWorkflowsFromForkPullRequests:  new(false),
+				SendWriteTokensToWorkflows:        new(false),
+				SendSecretsAndVariables:           new(false),
+				RequireApprovalForForkPRWorkflows: new(true),
 			},
 			statusCode: 200,
 			wantPerms: &ForkPRWorkflowPermissions{
-				RunWorkflowsFromForkPullRequests:  github.Ptr(false),
-				SendWriteTokensToWorkflows:        github.Ptr(false),
-				SendSecretsAndVariables:           github.Ptr(false),
-				RequireApprovalForForkPRWorkflows: github.Ptr(true),
+				RunWorkflowsFromForkPullRequests:  new(false),
+				SendWriteTokensToWorkflows:        new(false),
+				SendSecretsAndVariables:           new(false),
+				RequireApprovalForForkPRWorkflows: new(true),
 			},
 			wantOK:       true,
 			wantWarnings: 0,

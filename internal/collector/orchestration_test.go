@@ -34,17 +34,17 @@ func TestCollectActionsSettings(t *testing.T) {
 				switch r.URL.Path {
 				case "/repos/test/test/actions/permissions/workflow":
 					_ = json.NewEncoder(w).Encode(&github.DefaultWorkflowPermissionOrganization{
-						DefaultWorkflowPermissions:   github.Ptr("read"),
-						CanApprovePullRequestReviews: github.Ptr(false),
+						DefaultWorkflowPermissions:   new("read"),
+						CanApprovePullRequestReviews: new(false),
 					})
 				case "/repos/test/test/actions/permissions":
 					_ = json.NewEncoder(w).Encode(&github.ActionsPermissionsRepository{
-						Enabled:        github.Ptr(true),
-						AllowedActions: github.Ptr("selected"),
+						Enabled:        new(true),
+						AllowedActions: new("selected"),
 					})
 				case "/repos/test/test/actions/permissions/workflow/fork-pull-requests":
 					_ = json.NewEncoder(w).Encode(&github.WorkflowsPermissions{
-						RunWorkflowsFromForkPullRequests: github.Ptr(false),
+						RunWorkflowsFromForkPullRequests: new(false),
 					})
 				default:
 					w.WriteHeader(404)
@@ -239,8 +239,8 @@ func TestCollectSecurityFeatures(t *testing.T) {
 			client.BaseURL, _ = url.Parse(server.URL + "/")
 
 			repoData := &github.Repository{
-				Private:       github.Ptr(tt.private),
-				DefaultBranch: github.Ptr("main"),
+				Private:       new(tt.private),
+				DefaultBranch: new("main"),
 			}
 
 			controls := &RepoControls{

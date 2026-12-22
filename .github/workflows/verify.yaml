@@ -41,11 +41,8 @@ jobs:
       - name: Verify dependencies
         run: go mod verify
 
-      - name: Install nilaway
-        run: go install go.uber.org/nilaway/cmd/nilaway@latest
-
       - name: Run nilaway
-        run: nilaway ./...
+        run: go tool nilaway ./...
 
   format:
     name: Format Check
@@ -65,9 +62,6 @@ jobs:
       - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5 # v6.2.0
         with:
           go-version-file: go.mod
-
-      - name: Install goimports
-        run: go install golang.org/x/tools/cmd/goimports@latest
 
       - name: Check formatting
         run: |

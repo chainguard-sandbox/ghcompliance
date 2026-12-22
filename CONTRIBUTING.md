@@ -4,7 +4,7 @@ Thanks for your interest in improving ghcompliance.
 
 ## Development
 
-Requires Go 1.25+ (the exact patch level is pinned in `go.mod`).
+Requires Go 1.26+ (the exact patch level is pinned in `go.mod`).
 
 ```bash
 make build       # build ./bin/ghcompliance

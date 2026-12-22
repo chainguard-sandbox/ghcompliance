@@ -2,8 +2,6 @@ package collector
 
 import (
 	"testing"
-
-	"github.com/google/go-github/v80/github"
 )
 
 // TestBuildDependabotAlertCount tests the result struct building logic
@@ -34,7 +32,7 @@ func TestBuildDependabotAlertCount(t *testing.T) {
 			medium:          0,
 			low:             0,
 			wantOpen:        5,
-			wantCritical:    github.Ptr(5),
+			wantCritical:    new(5),
 			wantSeverityNil: false,
 		},
 		{
@@ -45,10 +43,10 @@ func TestBuildDependabotAlertCount(t *testing.T) {
 			medium:          4,
 			low:             1,
 			wantOpen:        10,
-			wantCritical:    github.Ptr(2),
-			wantHigh:        github.Ptr(3),
-			wantMedium:      github.Ptr(4),
-			wantLow:         github.Ptr(1),
+			wantCritical:    new(2),
+			wantHigh:        new(3),
+			wantMedium:      new(4),
+			wantLow:         new(1),
 			wantSeverityNil: false,
 		},
 		{
@@ -59,7 +57,7 @@ func TestBuildDependabotAlertCount(t *testing.T) {
 			medium:          0,
 			low:             3,
 			wantOpen:        3,
-			wantLow:         github.Ptr(3),
+			wantLow:         new(3),
 			wantSeverityNil: false,
 		},
 		{
@@ -70,9 +68,9 @@ func TestBuildDependabotAlertCount(t *testing.T) {
 			medium:          4,
 			low:             2,
 			wantOpen:        8,
-			wantHigh:        github.Ptr(2),
-			wantMedium:      github.Ptr(4),
-			wantLow:         github.Ptr(2),
+			wantHigh:        new(2),
+			wantMedium:      new(4),
+			wantLow:         new(2),
 			wantSeverityNil: false,
 		},
 	}
@@ -162,10 +160,10 @@ func TestBuildCodeScanningAlertCount(t *testing.T) {
 			warning:         0,
 			note:            0,
 			wantOpen:        10,
-			wantCritical:    github.Ptr(2),
-			wantHigh:        github.Ptr(3),
-			wantMedium:      github.Ptr(4),
-			wantLow:         github.Ptr(1),
+			wantCritical:    new(2),
+			wantHigh:        new(3),
+			wantMedium:      new(4),
+			wantLow:         new(1),
 			wantSeverityNil: false,
 		},
 		{
@@ -178,8 +176,8 @@ func TestBuildCodeScanningAlertCount(t *testing.T) {
 			warning:         5,
 			note:            3,
 			wantOpen:        8,
-			wantWarning:     github.Ptr(5),
-			wantNote:        github.Ptr(3),
+			wantWarning:     new(5),
+			wantNote:        new(3),
 			wantSeverityNil: false,
 		},
 		{
@@ -192,12 +190,12 @@ func TestBuildCodeScanningAlertCount(t *testing.T) {
 			warning:         3,
 			note:            2,
 			wantOpen:        15,
-			wantCritical:    github.Ptr(1),
-			wantHigh:        github.Ptr(2),
-			wantMedium:      github.Ptr(3),
-			wantLow:         github.Ptr(4),
-			wantWarning:     github.Ptr(3),
-			wantNote:        github.Ptr(2),
+			wantCritical:    new(1),
+			wantHigh:        new(2),
+			wantMedium:      new(3),
+			wantLow:         new(4),
+			wantWarning:     new(3),
+			wantNote:        new(2),
 			wantSeverityNil: false,
 		},
 		{
@@ -205,7 +203,7 @@ func TestBuildCodeScanningAlertCount(t *testing.T) {
 			total:           7,
 			warning:         7,
 			wantOpen:        7,
-			wantWarning:     github.Ptr(7),
+			wantWarning:     new(7),
 			wantSeverityNil: false,
 		},
 	}

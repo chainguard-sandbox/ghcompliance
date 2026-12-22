@@ -629,7 +629,7 @@ func tryCountRepoSecretScanningAlerts(ctx context.Context, client *github.Client
 // tryCountRepoDependabotAlerts counts open Dependabot alerts with severity breakdown.
 func tryCountRepoDependabotAlerts(ctx context.Context, client *github.Client, org, repo string, meta *CollectionMetadata) (*DependabotAlertCount, bool) {
 	opts := &github.ListAlertsOptions{
-		State:       github.Ptr("open"),
+		State:       new("open"),
 		ListOptions: github.ListOptions{PerPage: 100},
 	}
 
