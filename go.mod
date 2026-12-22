@@ -3,7 +3,7 @@ module github.com/chainguard-sandbox/ghcompliance
 go 1.26.12
 
 require (
-	github.com/chainguard-dev/clog v1.8.0
+	github.com/chainguard-dev/clog v1.8.1
 	github.com/google/go-github/v80 v80.0.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sync v0.25.0
